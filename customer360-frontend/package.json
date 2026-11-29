@@ -1,18 +1,19 @@
 {
   "name": "customer360-frontend",
-  "version": "1.0.0",
-  "description": "Customer 360 Frontend - Giao diện Đăng nhập và Tìm kiếm tài khoản",
+  "version": "2.0.0",
+  "description": "Customer 360 Frontend - TypeScript",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "dev": "node server.js"
+    "dev": "node server.js",
+    "build": "tsc",
+    "build:watch": "tsc --watch"
   },
-  "keywords": [
-    "customer360",
-    "login",
-    "search",
-    "enterprise-ui"
-  ],
+  "keywords": ["customer360", "login", "search", "typescript"],
   "author": "Cust360 Team",
-  "license": "ISC"
+  "license": "ISC",
+  "devDependencies": {
+    "typescript": "^5.4.5",
+    "@types/node": "^20.14.0"
+  }
 }

@@ -1,61 +1,98 @@
-# Customer 360 Briefing Tool - Giai đoạn 1 (M7-M8)
+# Customer 360 — TypeScript Migration
 
-Hệ thống tóm tắt hồ sơ khách hàng doanh nghiệp 360 độ (Customer 360) và quản lý phạm vi phân quyền truy cập (Account Scope).
+## Cấu trúc dự án sau khi chuyển đổi
 
----
+```
+Cust360-brief/
+├── customer360-backend/          # Express + TypeScript
+│   ├── src/
+│   │   ├── index.ts              # Entry point
+│   │   ├── app.ts                # Express app factory
+│   │   ├── types/index.ts        # Shared types
+│   │   ├── lib/prisma.ts         # Prisma singleton
+│   │   ├── middleware/
+│   │   │   └── authenticate.ts   # JWT middleware + requireRole()
+│   │   ├── routes/
+│   │   │   ├── authRoutes.ts     # POST /api/auth/login, /logout
+│   │   │   └── accountRoutes.ts  # GET /api/accounts/search, /:id/briefing
+│   │   ├── services/
+│   │   │   ├── authService.ts    # loginUser() — DB + bcrypt
+│   │   │   └── authorizationService.ts  # recheckPermissions() — DB query
+│   │   └── utils/
+│   │       ├── security.ts       # hashPassword, verifyPassword, validateLoginInput
+│   │       ├── jwt.ts            # signToken, verifyToken
+│   │       └── audit.ts          # recordAuditLog() — write to DB
+│   ├── prisma/schema.prisma      # Prisma schema (tất cả bảng từ init.sql)
+│   ├── package.json
+│   ├── tsconfig.json
+│   └── .env.example
+│
+└── customer360-frontend/         # Vanilla HTML/CSS + TypeScript
+    ├── src/
+    │   ├── app.ts                # App router (TypeScript)
+    │   ├── types/api.ts          # Frontend types
+    │   ├── services/api.ts       # ApiService với typed responses + token storage
+    │   └── components/
+    │       ├── login.ts          # LoginComponent (TypeScript)
+    │       ├── search.ts         # SearchComponent (TypeScript)
+    │       └── toast.ts          # Toast (TypeScript)
+    ├── public/                   # Static files (HTML/CSS không đổi)
+    ├── server.ts                 # Static file server (TypeScript)
+    ├── tsconfig.json
+    └── package.json
+```
 
-## 1. Công nghệ sử dụng
-- **Backend:** Python (Flask, Flask-CORS) - Cung cấp RESTful API và phục vụ các dịch vụ xác thực, kiểm tra quyền theo SDS.
-- **Frontend:** JavaScript (Node.js runtime), HTML5, CSS3 - Giao diện hiện đại, responsive, phân chia component rõ ràng.
+## Cài đặt & Chạy
 
----
+### Backend
 
-## 2. Các chức năng đã hoàn thành
-
-### 2.1. Màn hình Đăng nhập (Login)
-- Tiêu đề và nhận diện thương hiệu Customer 360 Enterprise.
-- Ô nhập tên tài khoản hoặc email kèm icon trực quan.
-- Ô nhập mật khẩu kèm nút hiển thị/ẩn mật khẩu (Show/Hide Password).
-- Kiểm tra tính hợp lệ dữ liệu ở mức giao diện (báo lỗi viền đỏ và banner khi bỏ trống thông tin).
-- Nút bấm Đăng nhập với hiệu ứng hover, shadow, loading.
-- Liên kết chuyển nhanh đến màn hình Tìm kiếm tài khoản.
-- Nút chọn nhanh tài khoản mẫu cho các vai trò: **ADMIN**, **SALES**, **SERVICE**.
-
-### 2.2. Màn hình Tìm kiếm tài khoản (Account Search)
-- Thanh tìm kiếm thời gian thực theo tên công ty, mã số thuế (MST) hoặc ngành nghề.
-- Nút xóa nhanh nội dung và các thẻ lọc nhanh theo ngành (CNTT, Sản xuất, Y tế, Bán lẻ, Năng lượng).
-- Danh thiếp hồ sơ công ty hiển thị đầy đủ: Tên pháp lý, Mã số thuế, Ngành nghề, Địa điểm/Chi nhánh, Trạng thái hoạt động.
-- Trạng thái không tìm thấy kết quả (**Empty State**) thiết kế đẹp mắt kèm nút đặt lại tìm kiếm.
-- Nút quay lại màn hình Đăng nhập và nút Đăng xuất trên thanh điều hướng Header.
-
-### 2.3. Hiện thực hóa Sơ đồ tuần tự (Sequence Diagram)
-- **Tái kiểm tra quyền (Authorization Service & Briefing Orchestrator):**
-  - **Nhánh `[Permission revoked]` (HTTP 403):** Chặn dữ liệu nhạy cảm, hiển thị cảnh báo *"Display access revoked: Quyền truy cập tài khoản đã bị thu hồi hoặc bị hạn chế theo chính sách phân quyền Account Scope"*, ghi nhận vào Audit Log. *(Thử nghiệm với tài khoản SunPower)*.
-  - **Nhánh `[Permission still valid]` (HTTP 200):** Hiển thị bản tóm tắt hồ sơ 360, trích dẫn bằng chứng PDF và đơn hàng ERP (Citations), trạng thái độ mới (Freshness status) và các cảnh báo rủi ro (Risk warnings). *(Thử nghiệm với tài khoản An Phát, Đại Dương, Medico)*.
-  - **Tuân thủ quy tắc kiến trúc:** Hiển thị thông báo *"No automatic write-back to CRM / ERP"*.
-
----
-
-## 3. Hướng dẫn khởi chạy trên máy tính Windows
-
-### Cách 1: Khởi chạy nhanh bằng File Batch (Khuyên dùng)
-1. Chạy Backend: Nhấp đúp vào file `run_backend.bat`
-2. Chạy Frontend: Nhấp đúp vào file `run_frontend.bat`
-3. Mở trình duyệt web và truy cập: [http://localhost:3000](http://localhost:3000)
-
-### Cách 2: Khởi chạy bằng dòng lệnh Terminal / PowerShell
-
-**1. Khởi chạy Backend:**
-```powershell
+```bash
 cd customer360-backend
-python -m pip install -r requirements.txt
-python run.py
-```
-*Backend chạy tại:* `http://127.0.0.1:5000`
 
-**2. Khởi chạy Frontend:**
-```powershell
-cd customer360-frontend
-node server.js
+# Cài dependencies
+npm install
+
+# Tạo file .env từ example
+cp .env.example .env
+# Điền DATABASE_URL và JWT_SECRET vào .env
+
+# Generate Prisma client
+npm run prisma:generate
+
+# Chạy migration tạo bảng
+npm run prisma:migrate
+
+# Dev mode
+npm run dev
+
+# Production build
+npm run build && npm start
 ```
-*Frontend chạy tại:* `http://localhost:3000`
+
+### Frontend
+
+```bash
+cd customer360-frontend
+
+# Cài TypeScript
+npm install
+
+# Compile TypeScript -> JS (output vào public/js/ts-compiled/)
+npm run build
+
+# Chạy server
+npm start
+```
+
+## Thay đổi chính so với bản Python/JS
+
+| Thành phần | Python/JS cũ | TypeScript mới |
+|---|---|---|
+| Backend runtime | Python + Flask | Node.js + Express |
+| ORM | SQLAlchemy (chưa dùng) | Prisma (kết nối DB thực) |
+| Password | Không hash | bcrypt (12 rounds) |
+| Token | String giả `mock-jwt-token-*` | JWT thực với expiry |
+| Auth middleware | Không có | `authenticate` + `requireRole` |
+| Account scope | Hardcode set | Query `user_account_access` DB |
+| Audit log | In-memory list | Ghi vào bảng `audit_logs` DB |
+| Type safety | Không có | TypeScript strict mode |
