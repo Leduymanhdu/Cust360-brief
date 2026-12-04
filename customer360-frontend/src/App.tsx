@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { ImportPage } from './pages/admin/ImportPage';
 import BriefingPage from './pages/BriefingPage';
+import { LoginPage } from './pages/LoginPage';
 import { apiClient, sessionKeys } from './services/apiClient';
 import type { ApiAccount, ApiUser } from './types/api';
 
@@ -10,66 +11,6 @@ function readStoredUser(): ApiUser | null {
   } catch {
     return null;
   }
-}
-
-function LoginPage({ onLogin }: { onLogin: (user: ApiUser, token: string) => void }) {
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
-
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setError('');
-    setBusy(true);
-    try {
-      const response = await apiClient.login(email, password);
-      sessionStorage.setItem(sessionKeys.token, response.access_token);
-      sessionStorage.setItem(sessionKeys.user, JSON.stringify(response.user));
-      onLogin(response.user, response.access_token);
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Đăng nhập thất bại.');
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <main className="login-shell">
-      <form className="login-card" onSubmit={submit}>
-        <div className="brand-mark">360</div>
-        <p className="eyebrow">CUSTOMER 360</p>
-        <h1>Đăng nhập</h1>
-        <p className="muted">Đăng nhập bằng email công ty để tra cứu hồ sơ khách hàng.</p>
-        <label>
-          Email
-          <input
-            autoComplete="username"
-            type="email"
-            required
-            value={email}
-            onChange={(event) => setEmail(event.target.value)}
-            placeholder="name@company.com"
-          />
-        </label>
-        <label>
-          Mật khẩu
-          <input
-            autoComplete="current-password"
-            type="password"
-            required
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
-            placeholder="Nhập mật khẩu"
-          />
-        </label>
-        {error && <p className="alert alert-error" role="alert">{error}</p>}
-        <button className="button button-primary full-width" disabled={busy}>
-          {busy ? 'Đang đăng nhập…' : 'Đăng nhập'}
-        </button>
-      </form>
-    </main>
-  );
 }
 
 function AccountSearch({
@@ -163,12 +104,14 @@ export default function App() {
   const [token, setToken] = useState(() => sessionStorage.getItem(sessionKeys.token) ?? '');
   const [page, setPage] = useState<'accounts' | 'imports'>('accounts');
   const [selectedAccount, setSelectedAccount] = useState<ApiAccount | null>(null);
+  const [sessionExpired, setSessionExpired] = useState(false);
 
   useEffect(() => {
     const expireSession = () => {
       setUser(null);
       setToken('');
       setSelectedAccount(null);
+      setSessionExpired(true);
     };
     window.addEventListener('customer360:unauthorized', expireSession);
     return () => window.removeEventListener('customer360:unauthorized', expireSession);
@@ -184,7 +127,18 @@ export default function App() {
   }
 
   if (!user || !token) {
-    return <LoginPage onLogin={(nextUser, nextToken) => { setUser(nextUser); setToken(nextToken); }} />;
+    return (
+      <LoginPage
+        sessionExpired={sessionExpired}
+        onLogin={(nextUser, nextToken) => {
+          sessionStorage.setItem(sessionKeys.token, nextToken);
+          sessionStorage.setItem(sessionKeys.user, JSON.stringify(nextUser));
+          setUser(nextUser);
+          setToken(nextToken);
+          setSessionExpired(false);
+        }}
+      />
+    );
   }
 
   return (
