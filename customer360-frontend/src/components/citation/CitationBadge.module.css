@@ -52,6 +52,10 @@
   cursor: default;
 }
 
+button.badgeUnknown {
+  cursor: pointer;
+}
+
 .badgeSkeleton {
   display: inline-block;
   font-size: 0.65rem;

@@ -62,6 +62,20 @@ export interface ApiBriefing {
   completed_at: string | null;
 }
 
+/**
+ * Nguồn bằng chứng (Evidence) đi kèm một trích dẫn [n] trong briefing.
+ *
+ * Evidence API cần trả về đủ các trường sau để panel nguồn hiển thị trọn vẹn:
+ * - citation_number: số hiệu trích dẫn, khớp với [n] trong nội dung briefing.
+ * - claim_text: câu khẳng định mà nguồn này dùng để chống lưng.
+ * - source_type: loại nguồn — "PDF" (tài liệu tải lên) hoặc "COMMERCIAL" (bản ghi thương mại/hệ thống).
+ * - source_name: tên file với nguồn PDF, tên record/hệ thống với nguồn thương mại. Bắt buộc có.
+ * - source_id: định danh nguồn, dùng làm fallback khi thiếu source_name.
+ * - page_number: số trang với nguồn PDF; null với nguồn thương mại.
+ * - source_date: ngày của bản ghi với nguồn thương mại; null với nguồn PDF.
+ * - source_excerpt: đoạn trích nguyên văn để người dùng đối chiếu.
+ * - validation_status: PENDING | VALID | INVALID | REJECTED.
+ */
 export interface ApiCitation {
   citation_number: number;
   claim_text: string;
@@ -71,6 +85,7 @@ export interface ApiCitation {
   source_excerpt: string | null;
   validation_status: 'PENDING' | 'VALID' | 'INVALID' | 'REJECTED';
   source_name?: string;
+  source_date?: string | null;
 }
 
 export interface CitationsResponse {

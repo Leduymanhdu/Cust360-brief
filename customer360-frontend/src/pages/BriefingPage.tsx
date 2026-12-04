@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Alert } from '../components/ui/Alert';
 import { CitationBadge } from '../components/citation/CitationBadge';
+import { EvidencePanel } from '../components/citation/EvidencePanel';
 import { ExportPDFButton } from '../components/briefing/ExportPDFButton';
 import { apiClient } from '../services/apiClient';
 import type { ApiAccount, ApiBriefing, ApiCitation, BriefingSectionKey } from '../types/api';
@@ -67,6 +68,7 @@ export default function BriefingPage({
   const [error, setError] = useState('');
   const [citationError, setCitationError] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
+  const [selectedCitation, setSelectedCitation] = useState<number | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -100,10 +102,12 @@ export default function BriefingPage({
   const reload = useCallback(() => {
     setBriefing(null);
     setCitations([]);
+    setSelectedCitation(null);
     setReloadKey((key) => key + 1);
   }, []);
 
   const citationMap = Object.fromEntries(citations.map((citation) => [citation.citation_number, citation]));
+  const selectedEvidence = selectedCitation != null ? citationMap[selectedCitation] : undefined;
 
   return (
     <main className="briefing-page">
@@ -204,9 +208,15 @@ export default function BriefingPage({
                   )}
                   {section.citations.length > 0 && (
                     <div className="section-citations" aria-label="Trích dẫn cho mục này">
-                      <span>Nguồn:</span>
+                      <span>Nguồn (chọn để xem chi tiết):</span>
                       {section.citations.map((number) => (
-                        <CitationBadge key={number} citationNumber={number} citation={citationMap[number]} isLoading={!citations.length} />
+                        <CitationBadge
+                          key={number}
+                          citationNumber={number}
+                          citation={citationMap[number]}
+                          isLoading={!citations.length}
+                          onSelect={setSelectedCitation}
+                        />
                       ))}
                     </div>
                   )}
@@ -221,11 +231,25 @@ export default function BriefingPage({
                 <ol className="citation-list">
                   {citations.map((citation) => (
                     <li key={citation.citation_number}>
-                      <div><CitationBadge citationNumber={citation.citation_number} citation={citation} /></div>
+                      <div><CitationBadge citationNumber={citation.citation_number} citation={citation} onSelect={setSelectedCitation} /></div>
                       <div>
                         <strong>{citation.claim_text}</strong>
                         <p>{citation.source_excerpt || 'Không có đoạn trích nguồn.'}</p>
-                        <small>{citation.source_type}{citation.page_number ? ` · Trang ${citation.page_number}` : ''} · {citation.validation_status}</small>
+                        <small>
+                          {citation.source_type}
+                          {citation.page_number ? ` · Trang ${citation.page_number}` : ''}
+                          {citation.source_date ? ` · ${citation.source_date}` : ''}
+                          {' · '}{citation.validation_status}
+                        </small>
+                        <p>
+                          <button
+                            className="text-button"
+                            type="button"
+                            onClick={() => setSelectedCitation(citation.citation_number)}
+                          >
+                            Xem nguồn
+                          </button>
+                        </p>
                       </div>
                     </li>
                   ))}
@@ -249,6 +273,15 @@ export default function BriefingPage({
           </section>
         )
       )}
+
+      <EvidencePanel
+        open={selectedCitation != null}
+        onClose={() => setSelectedCitation(null)}
+        citationNumber={selectedCitation}
+        citation={selectedEvidence}
+        error={citationError || undefined}
+        onRetry={reload}
+      />
     </main>
   );
 }
