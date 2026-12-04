@@ -1,61 +1,25 @@
-# Customer 360 Briefing Tool - Giai đoạn 1 (M7-M8)
+# Customer 360 Briefing Tool
 
-Hệ thống tóm tắt hồ sơ khách hàng doanh nghiệp 360 độ (Customer 360) và quản lý phạm vi phân quyền truy cập (Account Scope).
+Customer 360 uses a React/TypeScript frontend (TSX) and a FastAPI backend. Vite serves the frontend from `customer360-frontend/src` and proxies `/api/v1` requests to FastAPI. PostgreSQL backs authentication, account scope, briefing records, citations, and import job records.
 
----
+## Run locally (Docker Desktop)
 
-## 1. Công nghệ sử dụng
-- **Backend:** Python (Flask, Flask-CORS) - Cung cấp RESTful API và phục vụ các dịch vụ xác thực, kiểm tra quyền theo SDS.
-- **Frontend:** JavaScript (Node.js runtime), HTML5, CSS3 - Giao diện hiện đại, responsive, phân chia component rõ ràng.
+1. Install Node.js 22.12+ (or 20.19+) and npm. Install frontend packages once with `cd customer360-frontend` then `npm install`.
+2. Start the backend, PostgreSQL, and Redis with `run_backend.bat` (or run `docker compose up --build` from `customer360-backend`). On first start, the launcher copies `.env.example` to `.env`.
+3. Start the frontend with `run_frontend.bat` or run `npm run dev` from `customer360-frontend`. Vite serves it on port 5173.
+4. Open <http://localhost:5173>. FastAPI is at <http://localhost:8000>; interactive API docs are at <http://localhost:8000/docs>.
 
----
+Vite provides hot reload for the TSX app and proxies API calls to port 8000. Set `API_PROXY_TARGET` if FastAPI runs on another host. Production assets can be generated with `npm run build` and previewed with `npm run preview`.
 
-## 2. Các chức năng đã hoàn thành
+The local development seed accounts are documented in [customer360-backend/README.md](customer360-backend/README.md). Demo seed data is for local development only.
 
-### 2.1. Màn hình Đăng nhập (Login)
-- Tiêu đề và nhận diện thương hiệu Customer 360 Enterprise.
-- Ô nhập tên tài khoản hoặc email kèm icon trực quan.
-- Ô nhập mật khẩu kèm nút hiển thị/ẩn mật khẩu (Show/Hide Password).
-- Kiểm tra tính hợp lệ dữ liệu ở mức giao diện (báo lỗi viền đỏ và banner khi bỏ trống thông tin).
-- Nút bấm Đăng nhập với hiệu ứng hover, shadow, loading.
-- Liên kết chuyển nhanh đến màn hình Tìm kiếm tài khoản.
-- Nút chọn nhanh tài khoản mẫu cho các vai trò: **ADMIN**, **SALES**, **SERVICE**.
+## Main API flows
 
-### 2.2. Màn hình Tìm kiếm tài khoản (Account Search)
-- Thanh tìm kiếm thời gian thực theo tên công ty, mã số thuế (MST) hoặc ngành nghề.
-- Nút xóa nhanh nội dung và các thẻ lọc nhanh theo ngành (CNTT, Sản xuất, Y tế, Bán lẻ, Năng lượng).
-- Danh thiếp hồ sơ công ty hiển thị đầy đủ: Tên pháp lý, Mã số thuế, Ngành nghề, Địa điểm/Chi nhánh, Trạng thái hoạt động.
-- Trạng thái không tìm thấy kết quả (**Empty State**) thiết kế đẹp mắt kèm nút đặt lại tìm kiếm.
-- Nút quay lại màn hình Đăng nhập và nút Đăng xuất trên thanh điều hướng Header.
+- `POST /api/v1/auth/login` returns a signed JWT.
+- `GET /api/v1/accounts/search?q=...` searches within the authenticated user's account scope.
+- `/api/v1/briefings/...` creates and returns a persisted briefing from available commercial and screened PDF records, plus citations.
+- Admin-only `POST /api/v1/admin/import/csv` and `/pdf` run security validation before accepting or quarantining an upload.
 
-### 2.3. Hiện thực hóa Sơ đồ tuần tự (Sequence Diagram)
-- **Tái kiểm tra quyền (Authorization Service & Briefing Orchestrator):**
-  - **Nhánh `[Permission revoked]` (HTTP 403):** Chặn dữ liệu nhạy cảm, hiển thị cảnh báo *"Display access revoked: Quyền truy cập tài khoản đã bị thu hồi hoặc bị hạn chế theo chính sách phân quyền Account Scope"*, ghi nhận vào Audit Log. *(Thử nghiệm với tài khoản SunPower)*.
-  - **Nhánh `[Permission still valid]` (HTTP 200):** Hiển thị bản tóm tắt hồ sơ 360, trích dẫn bằng chứng PDF và đơn hàng ERP (Citations), trạng thái độ mới (Freshness status) và các cảnh báo rủi ro (Risk warnings). *(Thử nghiệm với tài khoản An Phát, Đại Dương, Medico)*.
-  - **Tuân thủ quy tắc kiến trúc:** Hiển thị thông báo *"No automatic write-back to CRM / ERP"*.
+The TSX application includes email login, scoped account search, the six backend briefing sections, citations, and an admin-only CSV/PDF security-validation upload screen. The briefing currently reads stored commercial records and screened PDF text; contact, interaction, and service-issue sections report when those source records are unavailable. Accepted imports are queued, but downstream processing into account-linked business records is not implemented yet.
 
----
-
-## 3. Hướng dẫn khởi chạy trên máy tính Windows
-
-### Cách 1: Khởi chạy nhanh bằng File Batch (Khuyên dùng)
-1. Chạy Backend: Nhấp đúp vào file `run_backend.bat`
-2. Chạy Frontend: Nhấp đúp vào file `run_frontend.bat`
-3. Mở trình duyệt web và truy cập: [http://localhost:3000](http://localhost:3000)
-
-### Cách 2: Khởi chạy bằng dòng lệnh Terminal / PowerShell
-
-**1. Khởi chạy Backend:**
-```powershell
-cd customer360-backend
-python -m pip install -r requirements.txt
-python run.py
-```
-*Backend chạy tại:* `http://127.0.0.1:5000`
-
-**2. Khởi chạy Frontend:**
-```powershell
-cd customer360-frontend
-node server.js
-```
-*Frontend chạy tại:* `http://localhost:3000`
+See [TODO.md](TODO.md) for the migration and integration checklist.

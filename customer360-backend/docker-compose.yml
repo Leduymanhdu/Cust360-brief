@@ -1,17 +1,28 @@
 services:
   api:
-    build: .
+    build:
+      context: ..
+      dockerfile: customer360-backend/Dockerfile
     ports:
       - "8000:8000"
     environment:
       APP_ENV: ${APP_ENV:-development}
-      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://localhost:5173}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://localhost:5173,http://127.0.0.1:3000,http://127.0.0.1:5173}
       DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg://customer360:local-dev-only@postgres:5432/customer360}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-customer360-local-development-secret-change-me}
+      JWT_ALGORITHM: ${JWT_ALGORITHM:-HS256}
+      JWT_ACCESS_TOKEN_EXPIRE_MINUTES: ${JWT_ACCESS_TOKEN_EXPIRE_MINUTES:-15}
+      PASSWORD_HASH_ALGORITHM: ${PASSWORD_HASH_ALGORITHM:-bcrypt}
+      MAX_FAILED_LOGIN_ATTEMPTS: ${MAX_FAILED_LOGIN_ATTEMPTS:-5}
+      ACCOUNT_LOCK_MINUTES: ${ACCOUNT_LOCK_MINUTES:-30}
+      SEED_DEMO_DATA: ${SEED_DEMO_DATA:-false}
     depends_on:
       postgres:
         condition: service_healthy
       redis:
         condition: service_started
+    volumes:
+      - uploads_data:/app/customer360-backend/var/uploads
     command: >
       sh -c "alembic upgrade head &&
              uvicorn app.main:app --host 0.0.0.0 --port 8000"
@@ -39,3 +50,4 @@ services:
 
 volumes:
   postgres_data:
+  uploads_data:

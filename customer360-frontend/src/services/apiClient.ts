@@ -1,0 +1,99 @@
+import type {
+  AccountSearchResponse,
+  ApiBriefing,
+  CitationsResponse,
+  ImportJobResponse,
+  LoginResponse,
+} from '../types/api';
+
+const API_BASE = import.meta.env.VITE_API_BASE_URL ?? '/api/v1';
+const TOKEN_KEY = 'customer360.access_token';
+const USER_KEY = 'customer360.user';
+
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+    this.name = 'ApiError';
+  }
+}
+
+async function request<T>(
+  path: string,
+  token?: string,
+  options: RequestInit = {},
+): Promise<T> {
+  const isFormData = options.body instanceof FormData;
+  const response = await fetch(`${API_BASE}${path}`, {
+    ...options,
+    headers: {
+      ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      ...options.headers,
+    },
+  });
+  const contentType = response.headers.get('content-type') ?? '';
+  const payload: unknown = contentType.includes('application/json')
+    ? await response.json()
+    : await response.text();
+
+  if (!response.ok) {
+    const detail =
+      typeof payload === 'object' && payload !== null && 'detail' in payload
+        ? String((payload as { detail: unknown }).detail)
+        : `Yêu cầu thất bại (HTTP ${response.status}).`;
+    if (response.status === 401) {
+      sessionStorage.removeItem(TOKEN_KEY);
+      sessionStorage.removeItem(USER_KEY);
+      window.dispatchEvent(new Event('customer360:unauthorized'));
+    }
+    throw new ApiError(detail, response.status);
+  }
+  return payload as T;
+}
+
+export const apiClient = {
+  login(email: string, password: string) {
+    return request<LoginResponse>('/auth/login', undefined, {
+      method: 'POST',
+      body: JSON.stringify({ email: email.trim(), password }),
+    });
+  },
+
+  searchAccounts(token: string, query = '') {
+    return request<AccountSearchResponse>(
+      `/accounts/search?q=${encodeURIComponent(query.trim())}`,
+      token,
+    );
+  },
+
+  generateBriefing(token: string, accountId: string) {
+    return request<{ briefing_id: string; status: 'GENERATING' | 'COMPLETED'; message: string }>(
+      '/briefings/generate',
+      token,
+      { method: 'POST', body: JSON.stringify({ account_id: accountId }) },
+    );
+  },
+
+  getBriefing(token: string, briefingId: string) {
+    return request<ApiBriefing>(`/briefings/${briefingId}`, token);
+  },
+
+  getCitations(token: string, briefingId: string) {
+    return request<CitationsResponse>(`/briefings/${briefingId}/citations`, token);
+  },
+
+  importFile(token: string, file: File) {
+    const path = file.name.toLowerCase().endsWith('.pdf') ? 'pdf' : 'csv';
+    const form = new FormData();
+    form.append('file', file);
+    return request<ImportJobResponse>(`/admin/import/${path}`, token, {
+      method: 'POST',
+      body: form,
+    });
+  },
+};
+
+export const sessionKeys = { token: TOKEN_KEY, user: USER_KEY } as const;

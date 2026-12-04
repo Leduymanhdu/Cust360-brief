@@ -1,5 +1,4 @@
-import React from 'react';
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { CitationBadge } from './CitationBadge';
@@ -76,7 +75,7 @@ describe('CitationBadge', () => {
       fireEvent.mouseEnter(screen.getByRole('button'));
 
       await waitFor(() => {
-        expect(screen.getByText(/PDF/i)).toBeDefined();
+        expect(screen.getByText('PDF', { exact: true })).toBeDefined();
         expect(screen.getByText(/Trang 12/i)).toBeDefined();
       });
     });

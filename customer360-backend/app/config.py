@@ -1,11 +1,15 @@
-"""Runtime configuration for PostgreSQL access, uploads, and the API."""
+﻿"""Runtime configuration for PostgreSQL access, uploads, and the API."""
 
 import os
 from collections.abc import Mapping
 from pathlib import Path
 from urllib.parse import quote_plus
 
+from dotenv import load_dotenv
+
 BASE_DIR = Path(__file__).resolve().parent.parent
+# Load local development settings; deployment environment variables always win.
+load_dotenv(BASE_DIR / ".env")
 DEV_DATABASE_URL = (
     "postgresql+psycopg://customer360:local-dev-only@localhost:5432/customer360"
 )
@@ -69,6 +73,25 @@ IS_PRODUCTION = APP_ENV == "production"
 DATABASE_URL = build_database_url()
 SQL_ECHO = _boolean(os.getenv("SQL_ECHO"), default=False)
 DB_CONNECT_TIMEOUT = _positive_int(os.getenv("DB_CONNECT_TIMEOUT"), 5)
+
+JWT_SECRET_KEY = os.getenv("JWT_SECRET_KEY", "customer360-local-development-secret-change-me")
+JWT_ALGORITHM = os.getenv("JWT_ALGORITHM", "HS256")
+JWT_ACCESS_TOKEN_EXPIRE_MINUTES = _positive_int(
+    os.getenv("JWT_ACCESS_TOKEN_EXPIRE_MINUTES"),
+    15,
+)
+PASSWORD_HASH_ALGORITHM = (os.getenv("PASSWORD_HASH_ALGORITHM") or "bcrypt").strip().lower()
+MAX_FAILED_LOGIN_ATTEMPTS = _positive_int(os.getenv("MAX_FAILED_LOGIN_ATTEMPTS"), 5)
+ACCOUNT_LOCK_MINUTES = _positive_int(os.getenv("ACCOUNT_LOCK_MINUTES"), 30)
+SEED_DEMO_DATA = _boolean(os.getenv("SEED_DEMO_DATA"), default=False)
+
+if IS_PRODUCTION and (
+    len(JWT_SECRET_KEY) < 32
+    or JWT_SECRET_KEY == "customer360-local-development-secret-change-me"
+):
+    raise RuntimeError("Production requires a JWT_SECRET_KEY with at least 32 characters.")
+if IS_PRODUCTION and SEED_DEMO_DATA:
+    raise RuntimeError("SEED_DEMO_DATA must be disabled in production.")
 
 MAX_UPLOAD_BYTES = _positive_int(
     os.getenv("MAX_UPLOAD_BYTES"),

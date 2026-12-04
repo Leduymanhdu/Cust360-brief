@@ -204,6 +204,10 @@ export const CitationBadge: React.FC<CitationBadgeProps> = ({
             </div>
           )}
 
+          {!citation.source_name && citation.source_id && (
+            <div className={styles.sourceName}>Nguồn: {citation.source_id}</div>
+          )}
+
           {citation.validation_status !== 'PENDING' && (
             <div
               className={`${styles.validationBadge} ${
