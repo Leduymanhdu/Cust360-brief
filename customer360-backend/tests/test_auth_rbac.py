@@ -21,6 +21,13 @@ from app.services.db_seeder import (
     ACCOUNT_RESTRICTED_ID,
 )
 
+# ASGITransport does not run FastAPI lifespan hooks. Prepare the development
+# fixtures explicitly after the test database has been migrated.
+from app.services.db_seeder import seed_initial_data
+
+with SessionLocal() as _test_db:
+    seed_initial_data(_test_db)
+
 
 def request(method: str, path: str, **kwargs: Any) -> httpx.Response:
     async def send() -> httpx.Response:
@@ -209,7 +216,7 @@ def test_account_scope_sales_user_denied_out_of_scope_account():
         json={"account_id": str(ACCOUNT_RESTRICTED_ID)},
     )
     assert resp.status_code == 403
-    assert "không có quyền" in resp.json()["detail"].lower()
+    assert "do not have access" in resp.json()["detail"].lower()
 
 
 def test_account_scope_admin_accesses_all_accounts():

@@ -1,25 +1,28 @@
-"""SQLAlchemy database engine, session factory, and table creation."""
+"""SQLAlchemy engine, ORM base, request sessions, and connectivity check.
+
+Database schema changes are owned by Alembic migrations; this module never
+creates or alters tables at application startup.
+"""
 
 from collections.abc import Iterator
-from sqlalchemy import create_engine
-from sqlalchemy.orm import declarative_base, sessionmaker, Session
+
+from sqlalchemy import Engine, create_engine, text
+from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 from app import config
 
-# Connect args for SQLite support
-connect_args = {}
-if config.DATABASE_URL.startswith("sqlite"):
-    connect_args["check_same_thread"] = False
-
-engine = create_engine(
+engine: Engine = create_engine(
     config.DATABASE_URL,
     echo=config.SQL_ECHO,
-    connect_args=connect_args,
-    pool_pre_ping=True if not config.DATABASE_URL.startswith("sqlite") else False,
+    pool_pre_ping=True,
+    connect_args={"connect_timeout": config.DB_CONNECT_TIMEOUT},
 )
 
 SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
-Base = declarative_base()
+
+
+class Base(DeclarativeBase):
+    """Base class for SQLAlchemy models."""
 
 
 def get_db() -> Iterator[Session]:
@@ -31,9 +34,22 @@ def get_db() -> Iterator[Session]:
         session.close()
 
 
+def ping_database() -> None:
+    """Run a trivial query so callers can detect an unreachable database."""
+    with engine.connect() as connection:
+        connection.execute(text("SELECT 1"))
+
+
 def init_db() -> None:
-    """Create all tables and seed initial users and accounts if empty."""
-    Base.metadata.create_all(bind=engine)
+    """Seed demo rows only when explicitly enabled in development.
+
+    Schema creation is intentionally delegated to Alembic.
+    """
+    if not config.SEED_DEMO_DATA:
+        return
+    if config.IS_PRODUCTION:
+        raise RuntimeError("Demo data seeding is disabled in production.")
     from app.services.db_seeder import seed_initial_data
-    with SessionLocal() as db:
-        seed_initial_data(db)
+
+    with SessionLocal() as session:
+        seed_initial_data(session)

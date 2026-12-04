@@ -13,7 +13,10 @@ SECURITY_DIR = ROOT / "security_scripts"
 class SecurityImportServiceTests(unittest.TestCase):
     def setUp(self):
         self.temp_dir = tempfile.TemporaryDirectory()
-        self.service = SecurityImportService(report_dir=Path(self.temp_dir.name))
+        self.service = SecurityImportService(
+            report_dir=Path(self.temp_dir.name) / "reports",
+            output_dir=Path(self.temp_dir.name) / "masked",
+        )
 
     def tearDown(self):
         self.temp_dir.cleanup()
@@ -43,6 +46,12 @@ class SecurityImportServiceTests(unittest.TestCase):
         self.assertEqual(result["decision"], "ACCEPT")
         self.assertEqual(result["import_status"], "ACCEPTED_WITH_PII_MASKED")
         self.assertTrue(Path(result["masked_output"]).exists())
+        self.assertTrue(
+            all(
+                finding.get("matched_text") == "[REDACTED]"
+                for finding in result["gates"]["gate3"].get("findings", [])
+            )
+        )
 
     def test_gate_error_fails_closed_and_saves_reason(self):
         csv_file = SECURITY_DIR / "test_data" / "csv_samples" / "contacts_with_pii.csv"

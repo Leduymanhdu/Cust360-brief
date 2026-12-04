@@ -5,5 +5,4 @@ __pycache__/
 .env
 .coverage
 htmlcov/
-*.db
-*.sqlite3
+var/

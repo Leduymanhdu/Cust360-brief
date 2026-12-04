@@ -1,4 +1,3 @@
-from uuid import UUID
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
@@ -20,7 +19,8 @@ router = APIRouter(prefix="/accounts", tags=["Accounts"])
 )
 def search_accounts(
     q: str = Query(
-        min_length=1,
+        default="",
+        min_length=0,
         max_length=200,
         description="Partial account name or exact/partial tax code.",
         examples=["ABC"],
@@ -36,7 +36,7 @@ def search_accounts(
     allowed_ids = user["account_ids"]
 
     db_accounts = search_accounts_by_scope(db, query, allowed_ids)
-    
+
     # Map to AccountSummary
     results = []
     total_matches = len(db_accounts)
@@ -51,7 +51,7 @@ def search_accounts(
         )
         results.append(
             AccountSummary(
-                id=UUID(acc.id),
+                id=acc.id,
                 legal_name=acc.legal_name,
                 tax_code=acc.tax_code,
                 industry=acc.industry,

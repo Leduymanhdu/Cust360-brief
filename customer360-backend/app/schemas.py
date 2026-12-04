@@ -3,7 +3,7 @@
 from datetime import date, datetime
 from decimal import Decimal
 from enum import Enum
-from typing import Literal
+from typing import Any, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
@@ -40,7 +40,7 @@ class LoginRequest(APIModel):
 
 
 class LoginResponse(APIModel):
-    access_token: str = Field(description="Bearer access token; mock token in this integration build.")
+    access_token: str = Field(description="Signed JWT bearer access token.")
     token_type: Literal["Bearer"] = "Bearer"
     expires_in: int = Field(default=900, description="Access-token lifetime in seconds.")
     user: UserSummary
@@ -72,7 +72,7 @@ class BriefingGenerationRequest(APIModel):
 
 class BriefingAcceptedResponse(APIModel):
     briefing_id: UUID
-    status: Literal["GENERATING"] = "GENERATING"
+    status: Literal["GENERATING", "COMPLETED"] = "COMPLETED"
     message: str = "Briefing generation started"
 
 
@@ -126,9 +126,13 @@ class BriefingCitationsResponse(APIModel):
 
 class ImportJobResponse(APIModel):
     job_id: UUID
-    status: Literal["PROCESSING"] = "PROCESSING"
+    status: Literal["PROCESSING", "FAILED"]
+    decision: Literal["ACCEPT", "REJECT"]
+    import_status: str
     records_received: int = Field(ge=0)
-    message: str = "Import accepted for processing."
+    security_results: dict[str, dict[str, Any]]
+    rejection_reason: str | None = None
+    message: str
 
 
 class RevokeAccessRequest(APIModel):

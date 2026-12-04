@@ -13,7 +13,7 @@ def get_user_by_email(db: Session, email: str) -> User | None:
 
 def get_user_by_id(db: Session, user_id: str | UUID) -> User | None:
     """Find a user by primary key ID."""
-    return db.query(User).filter(User.id == str(user_id)).first()
+    return db.query(User).filter(User.id == UUID(str(user_id))).first()
 
 
 def record_failed_login(db: Session, user: User, max_attempts: int, lock_until: datetime | None) -> None:
@@ -40,13 +40,19 @@ def get_user_account_ids(db: Session, user_id: str | UUID, user_role: str) -> se
     Otherwise, only accounts explicitly mapped in user_account_access are returned.
     """
     if user_role == "ADMIN":
-        all_accounts = db.query(Account.id).all()
-        return {UUID(acc_id[0]) for acc_id in all_accounts}
+        all_accounts = db.query(Account.id).filter(Account.status == "ACTIVE").all()
+        return {value if isinstance(value, UUID) else UUID(str(value)) for (value,) in all_accounts}
 
-    records = db.query(UserAccountAccess.account_id).filter(
-        UserAccountAccess.user_id == str(user_id)
-    ).all()
-    return {UUID(row[0]) for row in records}
+    records = (
+        db.query(UserAccountAccess.account_id)
+        .join(Account, Account.id == UserAccountAccess.account_id)
+        .filter(
+            UserAccountAccess.user_id == UUID(str(user_id)),
+            Account.status == "ACTIVE",
+        )
+        .all()
+    )
+    return {value if isinstance(value, UUID) else UUID(str(value)) for (value,) in records}
 
 
 def search_accounts_by_scope(
@@ -58,8 +64,7 @@ def search_accounts_by_scope(
     if not allowed_account_ids:
         return []
     
-    str_ids = [str(aid) for aid in allowed_account_ids]
-    q = db.query(Account).filter(Account.id.in_(str_ids))
+    q = db.query(Account).filter(Account.id.in_(allowed_account_ids))
     
     clean_query = query.strip()
     if clean_query:

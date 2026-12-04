@@ -24,10 +24,14 @@ from gate3_pii_masker import (
 
 
 class SecurityImportService:
-    def __init__(self, report_dir: Path | None = None):
+    def __init__(
+        self,
+        report_dir: Path | None = None,
+        output_dir: Path | None = None,
+    ):
         self.config_dir = SECURITY_DIR / "configs"
         self.report_dir = report_dir or (SECURITY_DIR / "logs")
-        self.output_dir = SECURITY_DIR / "test_data" / "masked_output"
+        self.output_dir = output_dir or (SECURITY_DIR / "test_data" / "masked_output")
 
         self.gate1_config = load_gate1_config(
             str(self.config_dir / "gate1_config.json")
@@ -102,7 +106,21 @@ class SecurityImportService:
         if gate3.get("masked_output"):
             result["masked_output"] = gate3["masked_output"]
 
+        self._redact_uploaded_text(result)
         return self._save_result(result)
+
+    @staticmethod
+    def _redact_uploaded_text(result: dict) -> None:
+        """Keep finding metadata while excluding raw PII/document text from reports."""
+        for gate_result in result.get("gates", {}).values():
+            if not isinstance(gate_result, dict):
+                continue
+            for finding in gate_result.get("findings", []):
+                if not isinstance(finding, dict):
+                    continue
+                for key in ("matched_text", "context"):
+                    if finding.get(key):
+                        finding[key] = "[REDACTED]"
 
     def _base_result(self, filepath: str) -> dict:
         return {
@@ -168,8 +186,6 @@ class SecurityImportService:
         self.report_dir.mkdir(parents=True, exist_ok=True)
         timestamp = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S_%f")
         report_path = self.report_dir / f"import_validation_{timestamp}.json"
-        with report_path.open("w", encoding="utf-8") as report_file:
-            json.dump(result, report_file, ensure_ascii=False, indent=2)
         result["validation_report"] = str(report_path)
         with report_path.open("w", encoding="utf-8") as report_file:
             json.dump(result, report_file, ensure_ascii=False, indent=2)

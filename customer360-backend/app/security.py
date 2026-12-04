@@ -8,7 +8,6 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.models import User
 from app.schemas import UserRole, UserSummary
 from app.services.jwt_service import decode_access_token
 from app.services.user_service import get_user_account_ids, get_user_by_id
@@ -25,7 +24,7 @@ def get_current_user(
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     """Validate Bearer JWT token, verify user existence and active status in DB.
-    
+
     Returns an authenticated context dict containing:
     - 'user': UserSummary
     - 'account_ids': set of accessible UUIDs (Account Scope)
@@ -75,7 +74,7 @@ def get_current_user(
     account_ids = get_user_account_ids(db, user.id, user.role)
 
     user_summary = UserSummary(
-        id=UUID(user.id),
+        id=user.id,
         email=user.email,
         role=UserRole(user.role),
         full_name=user.full_name,
@@ -113,7 +112,7 @@ def require_admin(user: dict[str, Any] = Depends(get_current_user)) -> dict[str,
 
 def check_account_access(user: dict[str, Any], account_id: UUID) -> None:
     """Enforce Account Scope authorization.
-    
+
     Admins bypass individual account restrictions.
     Non-admin users are restricted to assigned accounts in user_account_access.
     """
@@ -122,5 +121,5 @@ def check_account_access(user: dict[str, Any], account_id: UUID) -> None:
     if account_id not in user["account_ids"]:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Bạn không có quyền truy cập tài khoản này.",
+            detail="You do not have access to this account.",
         )

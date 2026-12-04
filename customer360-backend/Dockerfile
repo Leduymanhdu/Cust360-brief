@@ -5,11 +5,16 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-COPY requirements.txt .
+COPY customer360-backend/requirements.txt ./requirements.txt
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY app ./app
+COPY customer360-backend/app ./customer360-backend/app
+COPY customer360-backend/alembic.ini ./customer360-backend/alembic.ini
+COPY customer360-backend/alembic ./customer360-backend/alembic
+COPY security_scripts ./security_scripts
+
+WORKDIR /app/customer360-backend
 
 EXPOSE 8000
 
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+CMD ["sh", "-c", "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000"]

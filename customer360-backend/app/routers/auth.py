@@ -1,7 +1,7 @@
 """Database-authenticated login router with password hash verification and JWT issuance."""
 
 from datetime import datetime, timedelta, timezone
-from uuid import UUID
+from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
@@ -89,7 +89,7 @@ def login(payload: LoginRequest, db: Session = Depends(get_db)) -> LoginResponse
         token_expires_seconds = config.JWT_ACCESS_TOKEN_EXPIRE_MINUTES * 60
         access_token = create_access_token(
             data={
-                "sub": user.id,
+                "sub": str(user.id),
                 "email": user.email,
                 "role": user.role,
                 "full_name": user.full_name,
@@ -98,7 +98,7 @@ def login(payload: LoginRequest, db: Session = Depends(get_db)) -> LoginResponse
         )
 
         user_summary = UserSummary(
-            id=UUID(user.id),
+            id=user.id,
             email=user.email,
             role=UserRole(user.role),
             full_name=user.full_name,
