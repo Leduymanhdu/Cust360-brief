@@ -75,6 +75,14 @@ h1, h2, p { margin-top: 0; }
 .citation-list li { display: grid; grid-template-columns: 42px 1fr; gap: 12px; padding: 14px; border: 1px solid #e5ebf2; border-radius: 8px; }
 .citation-list p { margin: 6px 0; color: #53677f; line-height: 1.5; }
 .citation-list small { color: var(--muted); }
+.alert-warning { color: #93620c; background: #fff4d8; border: 1px solid #f0dfaa; }
+.briefing-stale { display: flex; gap: 10px; align-items: flex-start; margin-bottom: 18px; border-left: 4px solid #d99a26; font-weight: 600; }
+.briefing-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 24px; }
+.briefing-summary h2 { margin: 0 0 16px; color: #1c3556; font-size: 1.15rem; }
+.briefing-sites { display: grid; gap: 4px; margin: 12px 0 0; color: #425974; font-size: .83rem; }
+.briefing-status-card { display: grid; gap: 16px; justify-items: start; }
+.briefing-status-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.section-empty { margin: 0; padding: 16px; border: 1px dashed #d5dee8; border-radius: 8px; color: var(--muted); background: #fbfcfe; text-align: center; font-size: .86rem; }
 .import-panel { margin-bottom: 18px; }
 .import-panel form { display: grid; justify-items: start; gap: 12px; }
 .import-panel label { font-weight: 700; }
