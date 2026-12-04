@@ -103,3 +103,37 @@ export interface ImportJobResponse {
   rejection_reason: string | null;
   message: string;
 }
+
+/** Loại phản hồi/báo cáo sự cố gắn với một phần của briefing. */
+export type FeedbackType =
+  | 'INCORRECT_DATA'
+  | 'MISSING_DATA'
+  | 'CITATION_ISSUE'
+  | 'UI_BUG'
+  | 'OTHER';
+
+/**
+ * Phản hồi/báo cáo sự cố gắn với cuộc họp (briefing) và phần cụ thể.
+ *
+ * Feedback API hiện CHƯA có điểm cuối ở backend. Khi bổ sung
+ * (POST /briefings/{briefing_id}/feedback), endpoint cần nhận các trường sau:
+ * - briefing_id: cuộc họp/briefing mà phản hồi thuộc về (bắt buộc).
+ * - section_key: phần briefing bị phản hồi (bắt buộc).
+ * - feedback_type: loại phản hồi, thuộc FeedbackType (bắt buộc).
+ * - description: mô tả lỗi/chi tiết (bắt buộc, tối thiểu 10 ký tự).
+ * - citation_number: số hiệu trích dẫn liên kết nếu có; null nếu không liên kết.
+ */
+export interface FeedbackPayload {
+  briefing_id: string;
+  section_key: BriefingSectionKey;
+  feedback_type: FeedbackType;
+  description: string;
+  citation_number: number | null;
+}
+
+/** Kết quả Feedback API trả về sau khi nhận phản hồi. */
+export interface FeedbackResponse {
+  feedback_id: string;
+  status: 'RECEIVED';
+  created_at: string;
+}

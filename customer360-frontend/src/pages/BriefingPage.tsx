@@ -2,9 +2,10 @@ import { useCallback, useEffect, useState } from 'react';
 import { Alert } from '../components/ui/Alert';
 import { CitationBadge } from '../components/citation/CitationBadge';
 import { EvidencePanel } from '../components/citation/EvidencePanel';
+import { FeedbackForm } from '../components/feedback/FeedbackForm';
 import { ExportPDFButton } from '../components/briefing/ExportPDFButton';
 import { apiClient } from '../services/apiClient';
-import type { ApiAccount, ApiBriefing, ApiCitation, BriefingSectionKey } from '../types/api';
+import type { ApiAccount, ApiBriefing, ApiCitation, BriefingSectionKey, FeedbackPayload } from '../types/api';
 import '../styles/briefing.css';
 
 const sectionOrder: { key: BriefingSectionKey; title: string; eyebrow: string }[] = [
@@ -69,6 +70,7 @@ export default function BriefingPage({
   const [citationError, setCitationError] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
   const [selectedCitation, setSelectedCitation] = useState<number | null>(null);
+  const [feedbackSection, setFeedbackSection] = useState<BriefingSectionKey | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -103,11 +105,34 @@ export default function BriefingPage({
     setBriefing(null);
     setCitations([]);
     setSelectedCitation(null);
+    setFeedbackSection(null);
     setReloadKey((key) => key + 1);
   }, []);
 
+  const submitFeedback = useCallback(
+    async (payload: FeedbackPayload) => {
+      await apiClient.submitFeedback(token, payload);
+    },
+    [token],
+  );
+
   const citationMap = Object.fromEntries(citations.map((citation) => [citation.citation_number, citation]));
   const selectedEvidence = selectedCitation != null ? citationMap[selectedCitation] : undefined;
+
+  const feedbackMeta = feedbackSection
+    ? sectionOrder.find((section) => section.key === feedbackSection)
+    : undefined;
+  const feedbackContext =
+    feedbackSection && feedbackMeta
+      ? {
+          briefingId: briefing?.briefing_id ?? '',
+          accountName: account.legal_name,
+          sectionKey: feedbackSection,
+          sectionTitle: feedbackMeta.title,
+        }
+      : undefined;
+  const feedbackCitations =
+    feedbackSection && briefing ? briefing.sections[feedbackSection].citations : [];
 
   return (
     <main className="briefing-page">
@@ -200,6 +225,13 @@ export default function BriefingPage({
                       <p className="section-eyebrow">{eyebrow}</p>
                       <h2 id={`section-${key}`}>{title}</h2>
                     </div>
+                    <button
+                      className="button button-quiet briefing-screen-only"
+                      type="button"
+                      onClick={() => setFeedbackSection(key)}
+                    >
+                      Gửi phản hồi
+                    </button>
                   </div>
                   {hasContent ? (
                     <p className="live-section-content">{section.content}</p>
@@ -281,6 +313,14 @@ export default function BriefingPage({
         citation={selectedEvidence}
         error={citationError || undefined}
         onRetry={reload}
+      />
+
+      <FeedbackForm
+        open={feedbackSection != null}
+        context={feedbackContext}
+        citationNumbers={feedbackCitations}
+        onClose={() => setFeedbackSection(null)}
+        onSubmit={submitFeedback}
       />
     </main>
   );

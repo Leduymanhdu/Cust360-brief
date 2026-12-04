@@ -2,6 +2,8 @@ import type {
   AccountSearchResponse,
   ApiBriefing,
   CitationsResponse,
+  FeedbackPayload,
+  FeedbackResponse,
   ImportJobResponse,
   LoginResponse,
 } from '../types/api';
@@ -83,6 +85,18 @@ export const apiClient = {
 
   getCitations(token: string, briefingId: string) {
     return request<CitationsResponse>(`/briefings/${briefingId}/citations`, token);
+  },
+
+  /**
+   * Gửi phản hồi/báo cáo sự cố cho một phần của briefing.
+   * LƯU Ý: endpoint POST /briefings/{briefing_id}/feedback chưa được backend triển khai,
+   * nên hiện tại lời gọi sẽ trả lỗi (404). Giữ sẵn hợp đồng để nối khi có điểm cuối.
+   */
+  submitFeedback(token: string, payload: FeedbackPayload) {
+    return request<FeedbackResponse>(`/briefings/${payload.briefing_id}/feedback`, token, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
   },
 
   importFile(token: string, file: File) {
