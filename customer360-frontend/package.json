@@ -1,18 +1,30 @@
 {
   "name": "customer360-frontend",
-  "version": "1.0.0",
-  "description": "Customer 360 Frontend - Giao diện Đăng nhập và Tìm kiếm tài khoản",
-  "main": "server.js",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
   "scripts": {
-    "start": "node server.js",
-    "dev": "node server.js"
+    "dev": "vite --host 0.0.0.0",
+    "build": "tsc --noEmit && vite build",
+    "start": "npm run dev",
+    "preview": "vite preview --host 0.0.0.0",
+    "test": "vitest",
+    "test:run": "vitest run"
   },
-  "keywords": [
-    "customer360",
-    "login",
-    "search",
-    "enterprise-ui"
-  ],
-  "author": "Cust360 Team",
-  "license": "ISC"
+  "dependencies": {
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
+  },
+  "devDependencies": {
+    "@testing-library/jest-dom": "^8.0.0",
+    "@testing-library/react": "^16.3.3",
+    "@testing-library/user-event": "^14.6.14",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@vitejs/plugin-react": "^6.0.0",
+    "jsdom": "^29.1.1",
+    "typescript": "^5.9.3",
+    "vite": "^8.0.0",
+    "vitest": "^5.1.2"
+  }
 }

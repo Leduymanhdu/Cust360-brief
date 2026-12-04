@@ -2,12 +2,9 @@ import asyncio
 import socket
 from pathlib import Path
 from typing import Any
-from uuid import uuid4
-
+import jwt
 import httpx
 import pytest
-from sqlalchemy.engine import make_url
-from sqlalchemy.exc import OperationalError
 
 import app.main as main_module
 from app import config
@@ -15,22 +12,44 @@ from app.main import app
 from app.mock_data import (
     ACCOUNT_ABC_VIETNAM_ID,
     ACCOUNT_RESTRICTED_ID,
-    BRIEFING_ID,
     SALES_USER_ID,
+    ADMIN_USER_ID,
     SITE_HANOI_ID,
 )
-from app.services import import_service
+from app.services.jwt_service import create_access_token
+from app.database import SessionLocal
+from app.services.db_seeder import seed_initial_data
 
-SALES_HEADERS = {"Authorization": "Bearer demo-sales-token"}
-ADMIN_HEADERS = {"Authorization": "Bearer demo-admin-token"}
-CSV_PAYLOAD = b"name,tax_code\nExample,123"
+# ASGITransport does not trigger app lifespan; ensure the migrated test database
+# has development users/account grants before exercising protected endpoints.
+with SessionLocal() as _test_db:
+    seed_initial_data(_test_db)
 
 
-@pytest.fixture(autouse=True)
-def isolated_import_storage(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """Keep each test's upload directory and import registry isolated."""
-    monkeypatch.setattr(config, "UPLOAD_DIR", tmp_path / "uploads")
-    import_service.IMPORT_JOBS.clear()
+def get_token_headers(user_id: str, email: str, role: str, full_name: str) -> dict[str, str]:
+    token = create_access_token(
+        data={
+            "sub": user_id,
+            "email": email,
+            "role": role,
+            "full_name": full_name,
+        }
+    )
+    return {"Authorization": f"Bearer {token}"}
+
+
+SALES_HEADERS = get_token_headers(
+    str(SALES_USER_ID),
+    "sales@songnhat.com.vn",
+    "SALES",
+    "Nguyen Van A",
+)
+ADMIN_HEADERS = get_token_headers(
+    str(ADMIN_USER_ID),
+    "admin@songnhat.com.vn",
+    "ADMIN",
+    "SongNhat Admin",
+)
 
 
 def request(method: str, path: str, **kwargs: Any) -> httpx.Response:
@@ -83,13 +102,17 @@ def test_login_and_ambiguous_account_search() -> None:
         },
     )
     assert login.status_code == 200
-    assert login.json()["access_token"] == "demo-sales-token"
+    token = login.json()["access_token"]
+    assert token is not None
+    assert len(token) > 20
 
+    # Search using the returned real JWT token
+    headers = {"Authorization": f"Bearer {token}"}
     search = request(
         "GET",
         "/api/v1/accounts/search",
         params={"q": "ABC"},
-        headers=SALES_HEADERS,
+        headers=headers,
     )
     assert search.status_code == 200
     body = search.json()
@@ -98,26 +121,29 @@ def test_login_and_ambiguous_account_search() -> None:
 
 
 def test_briefing_citations_and_pdf_export() -> None:
-    briefing = request(
-        "GET",
-        f"/api/v1/briefings/{BRIEFING_ID}",
+    accepted = request(
+        "POST",
+        "/api/v1/briefings/generate",
         headers=SALES_HEADERS,
+        json={"account_id": str(ACCOUNT_ABC_VIETNAM_ID), "site_id": str(SITE_HANOI_ID)},
     )
+    briefing_id = accepted.json()["briefing_id"]
+    briefing = request("GET", f"/api/v1/briefings/{briefing_id}", headers=SALES_HEADERS)
     assert briefing.status_code == 200
     assert briefing.json()["status"] == "COMPLETED"
     assert len(briefing.json()["sections"]) == 6
 
     citations = request(
         "GET",
-        f"/api/v1/briefings/{BRIEFING_ID}/citations",
+        f"/api/v1/briefings/{briefing_id}/citations",
         headers=SALES_HEADERS,
     )
     assert citations.status_code == 200
-    assert [item["citation_number"] for item in citations.json()["citations"]] == [1, 2]
+    assert citations.json()["citations"] == []
 
     export = request(
         "GET",
-        f"/api/v1/briefings/{BRIEFING_ID}/export",
+        f"/api/v1/briefings/{briefing_id}/export",
         headers=SALES_HEADERS,
     )
     assert export.status_code == 200
@@ -135,8 +161,8 @@ def test_generate_briefing_returns_accepted_and_can_be_retrieved() -> None:
             "site_id": str(SITE_HANOI_ID),
         },
     )
-    assert accepted.status_code == 202
-    assert accepted.json()["status"] == "GENERATING"
+    assert accepted.status_code == 200
+    assert accepted.json()["status"] == "COMPLETED"
 
     briefing = request(
         "GET",

@@ -10,19 +10,21 @@ export type CitationValidationStatus = "PENDING" | "VALID" | "INVALID" | "REJECT
 export type SourceType = CitationSourceType;
 export type ValidationStatus = CitationValidationStatus;
 
-export interface TooltipCitation {
-  id: string;
-  briefing_id: string;
+export interface Citation {
+  id?: string;
+  briefing_id?: string;
   citation_number: number;
   claim_text: string;
   source_type: SourceType;
-  source_name: string;
-  page_number?: number;
-  source_excerpt?: string;
+  source_id?: string;
+  source_name?: string;
+  page_number?: number | null;
+  source_excerpt?: string | null;
   validation_status: ValidationStatus;
 }
 
-export type CitationMap = Record<number, TooltipCitation>;
+export type TooltipCitation = Citation;
+export type CitationMap = Record<number, Citation>;
 
 export interface BriefingStatement {
   text: string;
@@ -49,7 +51,7 @@ export interface TooltipBriefing {
 
 export interface CitationsResponse {
   briefing_id: string;
-  citations: TooltipCitation[];
+  citations: Citation[];
 }
 
 export interface ApiSite {
@@ -69,16 +71,6 @@ export interface ApiAccount {
   sites?: ApiSite[];
   createdAt?: string;
   updatedAt?: string;
-}
-
-export interface Citation {
-  id: string;
-  briefingId: string;
-  citationNumber: number;
-  claimText: string;
-  sourceType: CitationSourceType;
-  sourceExcerpt?: string;
-  validationStatus: CitationValidationStatus;
 }
 
 export interface ApiBriefing {

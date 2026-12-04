@@ -51,12 +51,15 @@ interface CitationBadgeProps {
   citationNumber: number;
   citation?: Citation;
   isLoading?: boolean;
+  /** Khi được truyền, badge trở thành nút mở panel nguồn (không dựa vào hover). */
+  onSelect?: (citationNumber: number) => void;
 }
 
 export const CitationBadge: React.FC<CitationBadgeProps> = ({
   citationNumber,
   citation,
   isLoading = false,
+  onSelect,
 }) => {
   const [visible, setVisible] = useState(false);
   const [pinned, setPinned] = useState(false);
@@ -73,13 +76,15 @@ export const CitationBadge: React.FC<CitationBadgeProps> = ({
   }, []);
 
   const show = useCallback(() => {
+    if (onSelect) return;
     updatePlacement();
     setVisible(true);
-  }, [updatePlacement]);
+  }, [onSelect, updatePlacement]);
 
   const hide = useCallback(() => {
+    if (onSelect) return;
     if (!pinned) setVisible(false);
-  }, [pinned]);
+  }, [onSelect, pinned]);
 
   const togglePin = useCallback(() => {
     setPinned((prev) => {
@@ -90,6 +95,14 @@ export const CitationBadge: React.FC<CitationBadgeProps> = ({
     updatePlacement();
     setVisible(true);
   }, [updatePlacement]);
+
+  const handleClick = useCallback(() => {
+    if (onSelect) {
+      onSelect(citationNumber);
+      return;
+    }
+    togglePin();
+  }, [onSelect, citationNumber, togglePin]);
 
   useEffect(() => {
     if (!pinned) return;
@@ -132,6 +145,20 @@ export const CitationBadge: React.FC<CitationBadgeProps> = ({
   }
 
   if (!citation) {
+    if (onSelect) {
+      return (
+        <button
+          type="button"
+          className={`${styles.badge} ${styles.badgeUnknown}`}
+          title={`Không tìm thấy trích dẫn [${citationNumber}]`}
+          aria-label={`Trích dẫn số ${citationNumber} – thiếu nguồn`}
+          aria-haspopup="dialog"
+          onClick={() => onSelect(citationNumber)}
+        >
+          [{citationNumber}]
+        </button>
+      );
+    }
     return (
       <span
         className={`${styles.badge} ${styles.badgeUnknown}`}
@@ -154,11 +181,12 @@ export const CitationBadge: React.FC<CitationBadgeProps> = ({
         aria-label={`Trích dẫn số ${citationNumber}`}
         aria-describedby={visible ? tooltipId : undefined}
         aria-expanded={visible}
+        aria-haspopup={onSelect ? 'dialog' : undefined}
         onMouseEnter={show}
         onMouseLeave={hide}
         onFocus={show}
         onBlur={hide}
-        onClick={togglePin}
+        onClick={handleClick}
       >
         [{citationNumber}]
       </button>
@@ -202,6 +230,10 @@ export const CitationBadge: React.FC<CitationBadgeProps> = ({
             <div className={styles.sourceName}>
               📄 {citation.source_name}
             </div>
+          )}
+
+          {!citation.source_name && citation.source_id && (
+            <div className={styles.sourceName}>Nguồn: {citation.source_id}</div>
           )}
 
           {citation.validation_status !== 'PENDING' && (

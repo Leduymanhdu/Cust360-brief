@@ -1,16 +1,10 @@
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Response, status
+from sqlalchemy.orm import Session
 
-from app.mock_data import (
-    ACCOUNTS,
-    BRIEFINGS,
-    BRIEFING_CITATIONS,
-    BRIEFING_ID,
-    ACCOUNT_ABC_VIETNAM_ID,
-    SITE_HANOI_ID,
-    create_mock_briefing,
-)
+from app.database import get_db
+from app.models import Account, Briefing, Site
 from app.schemas import (
     BriefingAcceptedResponse,
     BriefingCitationsResponse,
@@ -19,6 +13,11 @@ from app.schemas import (
     ErrorResponse,
 )
 from app.security import check_account_access, get_current_user
+from app.services.briefing_service import (
+    citation_items,
+    generate_briefing as generate_persisted_briefing,
+    to_briefing_response,
+)
 
 router = APIRouter(prefix="/briefings", tags=["Briefings"])
 
@@ -26,7 +25,7 @@ router = APIRouter(prefix="/briefings", tags=["Briefings"])
 @router.post(
     "/generate",
     response_model=BriefingAcceptedResponse,
-    status_code=status.HTTP_202_ACCEPTED,
+    status_code=status.HTTP_200_OK,
     summary="Start generation of a six-section account briefing",
     responses={
         403: {"model": ErrorResponse, "description": "ACC-002 Account access denied."},
@@ -36,22 +35,33 @@ router = APIRouter(prefix="/briefings", tags=["Briefings"])
 def generate_briefing(
     payload: BriefingGenerationRequest,
     user: dict = Depends(get_current_user),
+    db: Session = Depends(get_db),
 ) -> BriefingAcceptedResponse:
-    """Accept a generation request and create a deterministic mock briefing."""
+    """Generate and persist a briefing from the account's stored source records."""
     check_account_access(user, payload.account_id)
-    if not any(account.id == payload.account_id for account in ACCOUNTS):
+    account = (
+        db.query(Account)
+        .filter(Account.id == payload.account_id, Account.status == "ACTIVE")
+        .first()
+    )
+    if account is None:
         raise HTTPException(status_code=404, detail="Account not found.")
-    if payload.site_id is not None and (
-        payload.account_id != ACCOUNT_ABC_VIETNAM_ID
-        or payload.site_id != SITE_HANOI_ID
-    ):
+    if payload.site_id is not None and db.query(Site).filter(
+        Site.id == payload.site_id,
+        Site.account_id == payload.account_id,
+    ).first() is None:
         raise HTTPException(status_code=404, detail="Site not found for this account.")
 
-    briefing = create_mock_briefing(payload.account_id, payload.site_id)
+    briefing = generate_persisted_briefing(
+        db,
+        account=account,
+        site_id=payload.site_id,
+        user_id=user["db_user"].id,
+    )
     return BriefingAcceptedResponse(
-        briefing_id=briefing.briefing_id,
-        status="GENERATING",
-        message="Briefing generation started (mock integration response).",
+        briefing_id=briefing.id,
+        status="COMPLETED",
+        message="Briefing generated from the account's stored records.",
     )
 
 
@@ -67,12 +77,13 @@ def generate_briefing(
 def get_briefing(
     briefing_id: UUID,
     user: dict = Depends(get_current_user),
+    db: Session = Depends(get_db),
 ) -> BriefingResponse:
-    briefing = BRIEFINGS.get(briefing_id)
+    briefing = db.get(Briefing, briefing_id)
     if briefing is None:
         raise HTTPException(status_code=404, detail="Briefing not found.")
     check_account_access(user, briefing.account_id)
-    return briefing
+    return to_briefing_response(briefing)
 
 
 @router.get(
@@ -87,14 +98,15 @@ def get_briefing(
 def get_briefing_citations(
     briefing_id: UUID,
     user: dict = Depends(get_current_user),
+    db: Session = Depends(get_db),
 ) -> BriefingCitationsResponse:
-    briefing = BRIEFINGS.get(briefing_id)
+    briefing = db.get(Briefing, briefing_id)
     if briefing is None:
         raise HTTPException(status_code=404, detail="Briefing not found.")
     check_account_access(user, briefing.account_id)
     return BriefingCitationsResponse(
         briefing_id=briefing_id,
-        citations=BRIEFING_CITATIONS.get(briefing_id, []),
+        citations=citation_items(db, briefing_id),
     )
 
 
@@ -159,11 +171,13 @@ def _mock_pdf(briefing: BriefingResponse) -> bytes:
 def export_briefing_pdf(
     briefing_id: UUID,
     user: dict = Depends(get_current_user),
+    db: Session = Depends(get_db),
 ) -> Response:
-    briefing = BRIEFINGS.get(briefing_id)
-    if briefing is None:
+    briefing_model = db.get(Briefing, briefing_id)
+    if briefing_model is None:
         raise HTTPException(status_code=404, detail="Briefing not found.")
-    check_account_access(user, briefing.account_id)
+    check_account_access(user, briefing_model.account_id)
+    briefing = to_briefing_response(briefing_model)
     return Response(
         content=_mock_pdf(briefing),
         media_type="application/pdf",
