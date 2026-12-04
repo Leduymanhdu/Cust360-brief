@@ -28,6 +28,7 @@ export interface ApiAccount {
   industry: string | null;
   status: AccountStatus;
   match_status: 'EXACT' | 'AMBIGUOUS' | 'SINGLE';
+  website?: string | null;
   sites?: ApiSite[];
 }
 
