@@ -1,0 +1,4 @@
+timestamp,source_id,field_changed,old_value,new_value,changed_by
+2026-12-05T08:30:00+07:00,tax-invoice-format,account_id,,ACC 01,Nguyễn Thành Nhân
+2026-12-05T08:35:00+07:00,tax-invoice-format (1),account_id,,ACC 03,Nguyễn Thành Nhân
+2026-12-05T09:00:00+07:00,QT-2027-0043,status,pending,approved,Tech Lead
