@@ -106,3 +106,10 @@
 .left {
   --drawer-translate: -20px;
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .overlay,
+  .drawer {
+    animation: none;
+  }
+}

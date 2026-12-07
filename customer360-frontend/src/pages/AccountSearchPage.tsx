@@ -12,6 +12,7 @@ export interface AccountSearchPageProps {
   query: string;
   onQueryChange: (value: string) => void;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
+  onRetry?: () => void;
   results: ApiAccount[];
   /** Backend báo có nhiều kết quả — người dùng phải tự chọn, không tự mở kết quả đầu tiên. */
   requiresManualSelection: boolean;
@@ -35,6 +36,7 @@ export function AccountSearchPage({
   query,
   onQueryChange,
   onSubmit,
+  onRetry,
   results,
   requiresManualSelection,
   searching,
@@ -81,7 +83,14 @@ export function AccountSearchPage({
           ) : null}
           {error ? (
             <Alert variant="error" title="Không thể tìm kiếm">
-              {error}
+              <p style={{ margin: 0 }}>{error}</p>
+              {onRetry ? (
+                <div style={{ marginTop: "8px" }}>
+                  <Button size="sm" variant="secondary" onClick={onRetry}>
+                    Thử lại
+                  </Button>
+                </div>
+              ) : null}
             </Alert>
           ) : null}
         </div>

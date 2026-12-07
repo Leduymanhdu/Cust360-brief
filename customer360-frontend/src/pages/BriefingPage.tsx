@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Alert } from '../components/ui/Alert';
+import { Button } from '../components/ui/Button';
 import { CitationBadge } from '../components/citation/CitationBadge';
 import { EvidencePanel } from '../components/citation/EvidencePanel';
 import { FeedbackForm } from '../components/feedback/FeedbackForm';
 import { ExportPDFButton } from '../components/briefing/ExportPDFButton';
-import { apiClient } from '../services/apiClient';
+import { apiClient, ApiError } from '../services/apiClient';
 import type { ApiAccount, ApiBriefing, ApiCitation, BriefingSectionKey, FeedbackPayload } from '../types/api';
 import '../styles/briefing.css';
 
@@ -24,7 +26,6 @@ const STATUS_LABEL: Record<ApiBriefing['status'], string> = {
   BLOCKED: 'Bị chặn',
 };
 
-/** Nội dung hiển thị khi briefing chưa ở trạng thái COMPLETED. */
 const PENDING_STATUS: Record<
   Exclude<ApiBriefing['status'], 'COMPLETED'>,
   { title: string; message: string; variant: 'info' | 'warning' | 'error' }
@@ -55,57 +56,128 @@ function formatDateTime(value: string): string {
 }
 
 export default function BriefingPage({
-  account,
+  account: initialAccount,
   token,
   onBack,
 }: {
-  account: ApiAccount;
+  account?: ApiAccount;
   token: string;
-  onBack: () => void;
+  onBack?: () => void;
 }) {
+  const { accountId: routeAccountId } = useParams<{ accountId: string }>();
+  const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  const resolvedAccountId = initialAccount?.id ?? routeAccountId ?? '';
+  const [account, setAccount] = useState<ApiAccount | null>(initialAccount ?? null);
   const [briefing, setBriefing] = useState<ApiBriefing | null>(null);
   const [citations, setCitations] = useState<ApiCitation[]>([]);
+  const [citationsLoading, setCitationsLoading] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [forbidden, setForbidden] = useState(false);
   const [citationError, setCitationError] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
-  const [selectedCitation, setSelectedCitation] = useState<number | null>(null);
-  const [feedbackSection, setFeedbackSection] = useState<BriefingSectionKey | null>(null);
+
+  const citationParam = searchParams.get('citation');
+  const selectedCitation =
+    citationParam && /^\d+$/.test(citationParam) ? Number(citationParam) : null;
+  const feedbackParam = searchParams.get('feedback');
+  const feedbackSection: BriefingSectionKey | null =
+    feedbackParam === '1'
+      ? 'account_and_site'
+      : sectionOrder.some((s) => s.key === feedbackParam)
+        ? (feedbackParam as BriefingSectionKey)
+        : null;
+
+  const setSelectedCitation = useCallback(
+    (num: number | null) => {
+      const next = new URLSearchParams(searchParams);
+      if (num == null) next.delete('citation');
+      else next.set('citation', String(num));
+      setSearchParams(next, { replace: true });
+    },
+    [searchParams, setSearchParams],
+  );
+
+  const setFeedbackSection = useCallback(
+    (section: BriefingSectionKey | null) => {
+      const next = new URLSearchParams(searchParams);
+      if (section == null) next.delete('feedback');
+      else next.set('feedback', section);
+      setSearchParams(next, { replace: true });
+    },
+    [searchParams, setSearchParams],
+  );
+
+  const handleBack = useCallback(() => {
+    if (onBack) onBack();
+    else navigate('/accounts');
+  }, [onBack, navigate]);
 
   useEffect(() => {
+    if (initialAccount) setAccount(initialAccount);
+  }, [initialAccount]);
+
+  useEffect(() => {
+    if (!resolvedAccountId) {
+      setLoading(false);
+      setError('Thiếu mã tài khoản để tạo briefing.');
+      return;
+    }
+
     let active = true;
     async function load() {
       setLoading(true);
       setError('');
+      setForbidden(false);
       setCitationError('');
+      setCitationsLoading(false);
+
       try {
-        const generated = await apiClient.generateBriefing(token, account.id);
+        if (!initialAccount || initialAccount.id !== resolvedAccountId) {
+          const searchResult = await apiClient.searchAccounts(token, '');
+          const matched = searchResult.results.find((item) => item.id === resolvedAccountId) ?? null;
+          if (active && matched) setAccount(matched);
+        }
+
+        const generated = await apiClient.generateBriefing(token, resolvedAccountId);
         const result = await apiClient.getBriefing(token, generated.briefing_id);
         if (!active) return;
         setBriefing(result);
+
         if (result.status === 'COMPLETED') {
+          setCitationsLoading(true);
           try {
             const citationResult = await apiClient.getCitations(token, generated.briefing_id);
             if (active) setCitations(citationResult.citations);
           } catch (reason) {
             if (active) setCitationError(reason instanceof Error ? reason.message : 'Không tải được citations.');
+          } finally {
+            if (active) setCitationsLoading(false);
           }
         }
       } catch (reason) {
-        if (active) setError(reason instanceof Error ? reason.message : 'Không tải được briefing.');
+        if (!active) return;
+        if (reason instanceof ApiError && reason.status === 403) {
+          setForbidden(true);
+          setError('Bạn không có quyền truy cập tài khoản này (HTTP 403).');
+        } else {
+          setError(reason instanceof Error ? reason.message : 'Không tải được briefing.');
+        }
       } finally {
         if (active) setLoading(false);
       }
     }
     void load();
-    return () => { active = false; };
-  }, [account.id, token, reloadKey]);
+    return () => {
+      active = false;
+    };
+  }, [resolvedAccountId, initialAccount, token, reloadKey]);
 
   const reload = useCallback(() => {
     setBriefing(null);
     setCitations([]);
-    setSelectedCitation(null);
-    setFeedbackSection(null);
     setReloadKey((key) => key + 1);
   }, []);
 
@@ -126,7 +198,7 @@ export default function BriefingPage({
     feedbackSection && feedbackMeta
       ? {
           briefingId: briefing?.briefing_id ?? '',
-          accountName: account.legal_name,
+          accountName: account?.legal_name ?? resolvedAccountId,
           sectionKey: feedbackSection,
           sectionTitle: feedbackMeta.title,
         }
@@ -138,9 +210,9 @@ export default function BriefingPage({
     <main className="briefing-page">
       <header className="briefing-header">
         <nav aria-label="Breadcrumb" className="breadcrumb briefing-screen-only">
-          <button className="text-button" onClick={onBack}>Tài khoản</button>
+          <button className="text-button" type="button" onClick={handleBack}>Tài khoản</button>
           <span aria-hidden="true">/</span>
-          <span>{account.legal_name}</span>
+          <span>{account?.legal_name ?? resolvedAccountId}</span>
           <span aria-hidden="true">/</span>
           <span aria-current="page">Briefing</span>
         </nav>
@@ -148,10 +220,14 @@ export default function BriefingPage({
           <div>
             <p className="page-kicker">CUSTOMER 360</p>
             <h1>Briefing khách hàng</h1>
-            <p className="header-account">{account.legal_name}</p>
-            <p className="updated-at">Mã số thuế: {account.tax_code || 'Chưa có'} · Ngành: {account.industry || 'Chưa có'}</p>
+            <p className="header-account">{account?.legal_name ?? resolvedAccountId}</p>
+            <p className="updated-at">
+              Mã số thuế: {account?.tax_code || 'Chưa có'} · Ngành: {account?.industry || 'Chưa có'}
+            </p>
           </div>
-          <ExportPDFButton />
+          {briefing?.status === 'COMPLETED' ? (
+            <ExportPDFButton briefingId={briefing.briefing_id} token={token} />
+          ) : null}
         </div>
       </header>
 
@@ -168,11 +244,14 @@ export default function BriefingPage({
 
       {!loading && error && (
         <section className="card briefing-status-card">
-          <Alert variant="error" title="Không tải được briefing">
+          <Alert variant={forbidden ? 'warning' : 'error'} title={forbidden ? 'Không có quyền truy cập' : 'Không tải được briefing'}>
             {error}
           </Alert>
           <div className="briefing-status-actions">
-            <button className="button button-primary" onClick={reload}>Thử lại</button>
+            {!forbidden ? (
+              <Button variant="primary" onClick={reload}>Thử lại</Button>
+            ) : null}
+            <Button variant="secondary" onClick={handleBack}>Quay lại danh sách</Button>
           </div>
         </section>
       )}
@@ -184,14 +263,23 @@ export default function BriefingPage({
               <div className="briefing-summary">
                 <div>
                   <p className="section-eyebrow">HỒ SƠ TÀI KHOẢN</p>
-                  <h2>{account.legal_name}</h2>
+                  <h2>{account?.legal_name ?? resolvedAccountId}</h2>
                   <dl className="account-facts">
-                    <div><dt>Mã số thuế</dt><dd>{account.tax_code || 'Chưa có dữ liệu'}</dd></div>
-                    <div><dt>Ngành</dt><dd>{account.industry || 'Chưa có dữ liệu'}</dd></div>
-                    <div><dt>Trạng thái</dt><dd>{account.status === 'ACTIVE' ? 'Đang hoạt động' : 'Tạm ngưng'}</dd></div>
+                    <div><dt>Mã số thuế</dt><dd>{account?.tax_code || 'Chưa có dữ liệu'}</dd></div>
+                    <div><dt>Ngành</dt><dd>{account?.industry || 'Chưa có dữ liệu'}</dd></div>
+                    <div>
+                      <dt>Trạng thái</dt>
+                      <dd>
+                        {account
+                          ? account.status === 'ACTIVE'
+                            ? 'Đang hoạt động'
+                            : 'Tạm ngưng'
+                          : 'Chưa có dữ liệu'}
+                      </dd>
+                    </div>
                     <div><dt>Phạm vi</dt><dd>{briefing.site_id ? 'Theo địa điểm' : 'Toàn tài khoản'}</dd></div>
                   </dl>
-                  {account.sites?.length ? (
+                  {account?.sites?.length ? (
                     <div className="briefing-sites">
                       <strong>Địa điểm ({account.sites.length})</strong>
                       {account.sites.map((site) => (
@@ -246,7 +334,7 @@ export default function BriefingPage({
                           key={number}
                           citationNumber={number}
                           citation={citationMap[number]}
-                          isLoading={!citations.length}
+                          isLoading={citationsLoading}
                           onSelect={setSelectedCitation}
                         />
                       ))}
@@ -297,10 +385,10 @@ export default function BriefingPage({
               {PENDING_STATUS[briefing.status].message}
             </Alert>
             <div className="briefing-status-actions">
-              <button className="button button-primary" onClick={reload}>
+              <Button variant="primary" onClick={reload}>
                 {briefing.status === 'GENERATING' ? 'Tải lại' : 'Thử lại'}
-              </button>
-              <button className="button button-secondary" onClick={onBack}>Quay lại danh sách</button>
+              </Button>
+              <Button variant="secondary" onClick={handleBack}>Quay lại danh sách</Button>
             </div>
           </section>
         )
@@ -311,6 +399,7 @@ export default function BriefingPage({
         onClose={() => setSelectedCitation(null)}
         citationNumber={selectedCitation}
         citation={selectedEvidence}
+        loading={citationsLoading}
         error={citationError || undefined}
         onRetry={reload}
       />

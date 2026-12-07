@@ -2,6 +2,9 @@ import { useEffect, useRef } from "react";
 import type { ReactNode } from "react";
 import styles from "./Modal.module.css";
 
+const FOCUSABLE_SELECTOR =
+  'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
 export interface ModalProps {
   open: boolean;
   onClose: () => void;
@@ -15,7 +18,8 @@ export interface ModalProps {
 
 /**
  * Hộp thoại dùng chung.
- * Tự khoá scroll body, đóng bằng Escape và click vào lớp phủ.
+ * Tự khoá scroll body, quản lý focus (focus trap + trả focus khi đóng),
+ * đóng bằng Escape và click vào lớp phủ.
  */
 export function Modal({
   open,
@@ -32,17 +36,44 @@ export function Modal({
   useEffect(() => {
     if (!open) return;
 
+    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
 
+    const dialog = dialogRef.current;
+    if (dialog) {
+      const firstFocusable = dialog.querySelector<HTMLElement>(FOCUSABLE_SELECTOR);
+      (firstFocusable ?? dialog).focus();
+    }
+
     const handleKey = (event: KeyboardEvent) => {
-      if (closeOnEscape && event.key === "Escape") onClose();
+      if (closeOnEscape && event.key === "Escape") {
+        onClose();
+        return;
+      }
+      if (event.key === "Tab" && dialog) {
+        const focusables = Array.from(dialog.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR));
+        if (focusables.length === 0) {
+          event.preventDefault();
+          return;
+        }
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        }
+      }
     };
     document.addEventListener("keydown", handleKey);
 
     return () => {
       document.body.style.overflow = previousOverflow;
       document.removeEventListener("keydown", handleKey);
+      previousFocus?.focus();
     };
   }, [open, onClose, closeOnEscape]);
 
@@ -60,6 +91,7 @@ export function Modal({
     >
       <div
         ref={dialogRef}
+        tabIndex={-1}
         className={`${styles.dialog} ${styles[size]}`}
         role="dialog"
         aria-modal="true"

@@ -8,16 +8,15 @@ from datetime import datetime, timezone
 from pathlib import Path
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile, status
 from starlette.concurrency import run_in_threadpool
 from sqlalchemy.orm import Session
 
 from app import config
 from app.database import get_db
-from app.models import Account, ImportJob, User, UserAccountAccess
+from app.models import Account, AuditLog, ImportJob, User, UserAccountAccess
 from app.schemas import (
     ErrorResponse,
-    ImportFileKind,
     ImportJobResponse,
     RevokeAccessRequest,
     RevokeAccessResponse,
@@ -26,6 +25,33 @@ from app.security import require_admin
 from app.services.security_import_service import SecurityImportService
 
 router = APIRouter(prefix="/admin", tags=["Administration"])
+CSV_CONTENT_TYPES = {
+    "text/csv",
+    "application/csv",
+    "application/vnd.ms-excel",
+    "application/octet-stream",
+}
+PDF_CONTENT_TYPES = {
+    "application/pdf",
+    "application/octet-stream",
+}
+
+
+async def _read_upload(file: UploadFile, allowed_types: set[str]) -> bytes:
+    """Validate upload content type and read up to config.MAX_UPLOAD_BYTES."""
+    if file.content_type not in allowed_types:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Unsupported file content type.",
+        )
+    max_bytes = config.MAX_UPLOAD_BYTES
+    content = await file.read(max_bytes + 1)
+    if len(content) > max_bytes:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail=f"File exceeds the {max_bytes} bytes limit.",
+        )
+    return content
 
 
 def _update_report(result: dict) -> None:
@@ -46,6 +72,7 @@ async def _run_import_pipeline(
     suffix: str,
     admin: dict,
     db: Session,
+    client_ip: str | None = None,
 ) -> ImportJobResponse:
     """Run all gates, retain accepted/quarantined input, and persist the outcome."""
     job_id = uuid4()
@@ -157,6 +184,21 @@ async def _run_import_pipeline(
     )
     try:
         db.add(import_job)
+        db.add(
+            AuditLog(
+                user_id=admin["db_user"].id,
+                action=f"ADMIN_IMPORT_{file_kind}",
+                resource_type="IMPORT_JOB",
+                resource_id=job_id,
+                ip_address=client_ip,
+                event_metadata={
+                    "file_kind": file_kind,
+                    "file_name": import_job.file_name,
+                    "decision": decision,
+                    "import_status": import_status,
+                },
+            )
+        )
         db.commit()
     except Exception:
         db.rollback()
@@ -182,7 +224,7 @@ async def _run_import_pipeline(
 @router.post(
     "/import/csv",
     response_model=ImportJobResponse,
-    status_code=status.HTTP_202_ACCEPTED,
+    status_code=status.HTTP_200_OK,
     summary="Upload a CSV file and queue an import job",
     responses={
         400: {"model": ErrorResponse, "description": "Unsupported or invalid CSV file."},
@@ -193,6 +235,7 @@ async def _run_import_pipeline(
     },
 )
 async def import_csv(
+    request: Request,
     file: UploadFile = File(..., description="UTF-8 CSV file; maximum size 10 MiB."),
     admin: dict = Depends(require_admin),
     db: Session = Depends(get_db),
@@ -208,13 +251,14 @@ async def import_csv(
         suffix=".csv",
         admin=admin,
         db=db,
+        client_ip=request.client.host if request.client else None,
     )
 
 
 @router.post(
     "/import/pdf",
     response_model=ImportJobResponse,
-    status_code=status.HTTP_202_ACCEPTED,
+    status_code=status.HTTP_200_OK,
     summary="Upload a PDF file and queue an import job",
     responses={
         400: {"model": ErrorResponse, "description": "Unsupported or invalid PDF file."},
@@ -225,6 +269,7 @@ async def import_csv(
     },
 )
 async def import_pdf(
+    request: Request,
     file: UploadFile = File(..., description="PDF file; maximum size 10 MiB."),
     admin: dict = Depends(require_admin),
     db: Session = Depends(get_db),
@@ -232,7 +277,7 @@ async def import_pdf(
     """Run PDF through validation, prompt-injection, and PII gates."""
     if not file.filename or not file.filename.lower().endswith(".pdf"):
         raise HTTPException(status_code=400, detail="A .pdf file is required.")
-    content = await _read_upload(file, {"application/pdf"})
+    content = await _read_upload(file, PDF_CONTENT_TYPES)
     return await _run_import_pipeline(
         file=file,
         content=content,
@@ -240,6 +285,7 @@ async def import_pdf(
         suffix=".pdf",
         admin=admin,
         db=db,
+        client_ip=request.client.host if request.client else None,
     )
 
 
@@ -254,12 +300,13 @@ async def import_pdf(
     },
 )
 def revoke_access(
+    request: Request,
     user_id: UUID,
     payload: RevokeAccessRequest,
     admin: dict = Depends(require_admin),
     db: Session = Depends(get_db),
 ) -> RevokeAccessResponse:
-    """Remove a user's account-scope grant from PostgreSQL."""
+    """Remove a user's account-scope grant from PostgreSQL and record an audit event."""
     target = db.query(User).filter(User.id == user_id).first()
     account = db.query(Account).filter(Account.id == payload.account_id).first()
     if target is None or account is None:
@@ -280,11 +327,30 @@ def revoke_access(
     was_granted = grant is not None
     if grant is not None:
         db.delete(grant)
-        db.commit()
+    db.add(
+        AuditLog(
+            user_id=admin["db_user"].id,
+            action="REVOKE_ACCOUNT_ACCESS",
+            resource_type="USER_ACCOUNT_ACCESS",
+            resource_id=user_id,
+            ip_address=request.client.host if request.client else None,
+            event_metadata={
+                "target_user_id": str(user_id),
+                "account_id": str(payload.account_id),
+                "revoked": was_granted,
+                "reason": payload.reason,
+            },
+        )
+    )
+    db.commit()
     return RevokeAccessResponse(
         user_id=user_id,
         account_id=payload.account_id,
         revoked=was_granted,
-        cache_cleared=True,
-        message=f"Database access grant revoked. Reason: {payload.reason}",
+        cache_cleared=False,
+        message=(
+            f"Database access grant revoked. Reason: {payload.reason}"
+            if was_granted
+            else "User did not have an active access grant for this account."
+        ),
     )

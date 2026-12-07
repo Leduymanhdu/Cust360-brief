@@ -137,3 +137,49 @@ export interface FeedbackResponse {
   status: 'RECEIVED';
   created_at: string;
 }
+
+/** Yêu cầu thu hồi quyền truy cập Account của một user (Admin). */
+export interface RevokeAccessRequest {
+  account_id: string;
+  reason: string;
+}
+
+/** Kết quả API POST /api/v1/admin/users/{user_id}/revoke-access. */
+export interface RevokeAccessResponse {
+  user_id: string;
+  account_id: string;
+  revoked: boolean;
+  cache_cleared: boolean;
+  message: string;
+}
+
+/** Bản ghi Audit Log (chờ BE triển khai GET /api/v1/admin/audit-logs). */
+export interface AuditLogEntry {
+  id: string;
+  user_id: string | null;
+  user_email?: string | null;
+  action: string;
+  resource_type: string | null;
+  resource_id: string | null;
+  ip_address?: string | null;
+  metadata?: Record<string, unknown>;
+  created_at: string;
+}
+
+/** Bản ghi Crosswalk mapping (chờ BE triển khai Crosswalk Review API). */
+export type CrosswalkReviewStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
+
+export interface CrosswalkMapping {
+  id: string;
+  source_system: string;
+  source_account_id: string;
+  source_account_name: string | null;
+  target_account_id: string;
+  target_account_name?: string | null;
+  target_tax_code?: string | null;
+  confidence_note?: string | null;
+  is_ambiguous?: boolean;
+  review_status: CrosswalkReviewStatus;
+  reviewed_by?: string | null;
+  created_at: string;
+}

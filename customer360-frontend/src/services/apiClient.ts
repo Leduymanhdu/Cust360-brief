@@ -6,6 +6,8 @@ import type {
   FeedbackResponse,
   ImportJobResponse,
   LoginResponse,
+  RevokeAccessRequest,
+  RevokeAccessResponse,
 } from '../types/api';
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL ?? '/api/v1';
@@ -106,6 +108,47 @@ export const apiClient = {
     return request<ImportJobResponse>(`/admin/import/${path}`, token, {
       method: 'POST',
       body: form,
+    });
+  },
+
+  /**
+   * Tải xuống PDF briefing từ backend (GET /api/v1/briefings/{briefing_id}/export).
+   * Hiện backend trả về file PDF bản demo có watermark.
+   */
+  async exportBriefingPdf(token: string, briefingId: string): Promise<{ blob: Blob; filename: string }> {
+    const response = await fetch(`${API_BASE}/briefings/${briefingId}/export`, {
+      method: 'GET',
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    });
+    if (!response.ok) {
+      const contentType = response.headers.get('content-type') ?? '';
+      const payload: unknown = contentType.includes('application/json')
+        ? await response.json()
+        : await response.text();
+      const detail =
+        typeof payload === 'object' && payload !== null && 'detail' in payload
+          ? String((payload as { detail: unknown }).detail)
+          : `Xuất PDF thất bại (HTTP ${response.status}).`;
+      if (response.status === 401) {
+        sessionStorage.removeItem(TOKEN_KEY);
+        sessionStorage.removeItem(USER_KEY);
+        window.dispatchEvent(new Event('customer360:unauthorized'));
+      }
+      throw new ApiError(detail, response.status);
+    }
+    const disposition = response.headers.get('content-disposition') ?? '';
+    const match = disposition.match(/filename="?([^"]+)"?/i);
+    const filename = match?.[1] ?? `briefing-${briefingId}.pdf`;
+    return { blob: await response.blob(), filename };
+  },
+
+  /** Thu hồi quyền truy cập Account của một user (Admin). */
+  revokeUserAccess(token: string, userId: string, payload: RevokeAccessRequest) {
+    return request<RevokeAccessResponse>(`/admin/users/${encodeURIComponent(userId)}/revoke-access`, token, {
+      method: 'POST',
+      body: JSON.stringify(payload),
     });
   },
 };

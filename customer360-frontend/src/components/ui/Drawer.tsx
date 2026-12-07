@@ -1,6 +1,9 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import type { ReactNode } from "react";
 import styles from "./Drawer.module.css";
+
+const FOCUSABLE_SELECTOR =
+  'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 export type DrawerPosition = "right" | "left";
 
@@ -18,7 +21,7 @@ export interface DrawerProps {
 
 /**
  * Bảng điều khiển trượt (drawer) dùng chung.
- * Mặc định trượt từ bên phải. Tự khoá scroll body, đóng bằng Escape.
+ * Mặc định trượt từ bên phải. Tự khoá scroll body, giữ focus bên trong, đóng bằng Escape.
  */
 export function Drawer({
   open,
@@ -31,20 +34,49 @@ export function Drawer({
   closeOnOverlayClick = true,
   closeOnEscape = true,
 }: DrawerProps) {
+  const drawerRef = useRef<HTMLElement>(null);
+
   useEffect(() => {
     if (!open) return;
 
+    const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
 
+    const drawer = drawerRef.current;
+    if (drawer) {
+      const firstFocusable = drawer.querySelector<HTMLElement>(FOCUSABLE_SELECTOR);
+      (firstFocusable ?? drawer).focus();
+    }
+
     const handleKey = (event: KeyboardEvent) => {
-      if (closeOnEscape && event.key === "Escape") onClose();
+      if (closeOnEscape && event.key === "Escape") {
+        onClose();
+        return;
+      }
+      if (event.key === "Tab" && drawer) {
+        const focusables = Array.from(drawer.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR));
+        if (focusables.length === 0) {
+          event.preventDefault();
+          return;
+        }
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        }
+      }
     };
     document.addEventListener("keydown", handleKey);
 
     return () => {
       document.body.style.overflow = previousOverflow;
       document.removeEventListener("keydown", handleKey);
+      previousFocus?.focus();
     };
   }, [open, onClose, closeOnEscape]);
 
@@ -61,6 +93,8 @@ export function Drawer({
       role="presentation"
     >
       <aside
+        ref={drawerRef}
+        tabIndex={-1}
         className={`${styles.drawer} ${styles[position]}`}
         style={{ width }}
         role="dialog"

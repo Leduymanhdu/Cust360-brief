@@ -19,8 +19,23 @@ from app.services.user_service import (
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
-# In-memory tracking for unknown emails (so lockout tests pass without leaking existence)
+# Bounded in-memory tracking for unknown emails (prevents unbounded growth and email enumeration)
+MAX_UNKNOWN_LOCKOUT_ENTRIES = 1000
 UNKNOWN_EMAIL_LOCKOUT: dict[str, dict[str, Any]] = {}
+
+
+def _prune_unknown_lockouts(now: datetime) -> None:
+    if len(UNKNOWN_EMAIL_LOCKOUT) < MAX_UNKNOWN_LOCKOUT_ENTRIES:
+        return
+    expired = [
+        key
+        for key, entry in UNKNOWN_EMAIL_LOCKOUT.items()
+        if isinstance(entry.get("locked_until"), datetime) and entry["locked_until"] <= now
+    ]
+    for key in expired:
+        del UNKNOWN_EMAIL_LOCKOUT[key]
+    while len(UNKNOWN_EMAIL_LOCKOUT) >= MAX_UNKNOWN_LOCKOUT_ENTRIES:
+        UNKNOWN_EMAIL_LOCKOUT.pop(next(iter(UNKNOWN_EMAIL_LOCKOUT)))
 
 
 @router.post(
@@ -111,6 +126,7 @@ def login(payload: LoginRequest, db: Session = Depends(get_db)) -> LoginResponse
         )
 
     # 2. Unknown user handling (protect against email enumeration and test lockout)
+    _prune_unknown_lockouts(now)
     state = UNKNOWN_EMAIL_LOCKOUT.setdefault(
         email,
         {"failed_attempts": 0, "locked_until": None},

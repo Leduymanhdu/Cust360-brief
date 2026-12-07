@@ -122,16 +122,3 @@
   --transition-fast: 120ms ease;
   --transition-base: 150ms ease;
 }
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --color-surface: #1f2937;
-    --color-surface-alt: #111827;
-    --color-bg: #0f172a;
-    --color-text: #e5e7eb;
-    --color-text-strong: #f9fafb;
-    --color-text-muted: #9ca3af;
-    --color-border: #374151;
-    --color-border-strong: #4b5563;
-  }
-}
