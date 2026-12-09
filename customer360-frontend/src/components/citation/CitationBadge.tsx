@@ -228,7 +228,8 @@ export const CitationBadge: React.FC<CitationBadgeProps> = ({
 
           {citation.source_name && (
             <div className={styles.sourceName}>
-              📄 {citation.source_name}
+              <SourceIcon />
+              <span>{citation.source_name}</span>
             </div>
           )}
 

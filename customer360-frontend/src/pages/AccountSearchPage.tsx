@@ -32,6 +32,13 @@ const MATCH_BADGE: Record<
   SINGLE: null,
 };
 
+const SearchAddonIcon = () => (
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+    <circle cx="11" cy="11" r="8" />
+    <path d="m21 21-4.3-4.3" strokeLinecap="round" />
+  </svg>
+);
+
 export function AccountSearchPage({
   query,
   onQueryChange,
@@ -46,6 +53,7 @@ export function AccountSearchPage({
 }: AccountSearchPageProps) {
   const showEmpty =
     hasSearched && !searching && !error && results.length === 0;
+  const activeCount = results.filter((item) => item.status === "ACTIVE").length;
 
   return (
     <main className={styles.page}>
@@ -64,7 +72,8 @@ export function AccountSearchPage({
           name="account-query"
           type="search"
           aria-label="Tên khách hàng hoặc mã số thuế"
-          placeholder="Tên khách hàng hoặc mã số thuế"
+          placeholder="Nhập tên pháp lý hoặc mã số thuế…"
+          leftAddon={<SearchAddonIcon />}
           value={query}
           onChange={(event) => onQueryChange(event.target.value)}
         />
@@ -72,6 +81,25 @@ export function AccountSearchPage({
           Tìm kiếm
         </Button>
       </form>
+
+      {hasSearched && !searching && !error ? (
+        <section className={styles.kpiStrip} aria-label="Tóm tắt kết quả tìm kiếm">
+          <div className={styles.kpiCard}>
+            <span className={styles.kpiLabel}>Trong phạm vi</span>
+            <span className={styles.kpiValue}>{results.length}</span>
+          </div>
+          <div className={styles.kpiCard}>
+            <span className={styles.kpiLabel}>Đang hoạt động</span>
+            <span className={styles.kpiValue}>{activeCount}</span>
+          </div>
+          <div className={styles.kpiCard}>
+            <span className={styles.kpiLabel}>Chế độ chọn</span>
+            <span className={styles.kpiValue}>
+              {requiresManualSelection ? "Thủ công" : results.length === 1 ? "Khớp đơn" : "—"}
+            </span>
+          </div>
+        </section>
+      ) : null}
 
       {(requiresManualSelection && !error) || error ? (
         <div className={styles.alerts}>

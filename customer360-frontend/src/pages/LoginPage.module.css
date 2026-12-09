@@ -3,11 +3,11 @@
   min-height: 100vh;
   place-items: center;
   padding: var(--space-6);
-  background: radial-gradient(circle at top left, #e7f3fc, var(--color-bg) 55%);
+  background: radial-gradient(circle at top left, #e0f2fe, var(--color-bg) 52%);
 }
 
 .card {
-  width: min(430px, 100%);
+  width: min(440px, 100%);
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
@@ -29,11 +29,12 @@
   width: 48px;
   height: 48px;
   place-items: center;
-  border-radius: 14px;
+  border-radius: 12px;
   color: #fff;
-  background: linear-gradient(135deg, var(--color-primary), #32a3c7);
+  background: linear-gradient(135deg, var(--color-navy), var(--color-primary));
   font-weight: var(--font-weight-extrabold);
-  letter-spacing: -0.06em;
+  letter-spacing: -0.05em;
+  box-shadow: 0 4px 12px rgb(15 23 42 / 18%);
 }
 
 .brandText {

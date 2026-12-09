@@ -55,6 +55,14 @@ function formatDateTime(value: string): string {
   }
 }
 
+const WarningIcon = () => (
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true" style={{ flexShrink: 0, marginTop: '2px' }}>
+    <path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" strokeLinejoin="round" />
+    <line x1="12" y1="9" x2="12" y2="13" strokeLinecap="round" />
+    <line x1="12" y1="17" x2="12.01" y2="17" strokeLinecap="round" />
+  </svg>
+);
+
 export default function BriefingPage({
   account: initialAccount,
   token,
@@ -233,7 +241,7 @@ export default function BriefingPage({
 
       {briefing?.is_stale ? (
         <div className="alert alert-warning briefing-stale" role="alert">
-          <span aria-hidden="true">⚠</span>
+          <WarningIcon />
           <span>
             <strong>Dữ liệu đã cũ.</strong> Briefing này được tạo trước lần cập nhật dữ liệu tài khoản gần nhất; nội dung có thể chưa phản ánh trạng thái mới nhất.
           </span>
@@ -259,6 +267,34 @@ export default function BriefingPage({
       {!loading && !error && briefing && (
         briefing.status === 'COMPLETED' ? (
           <>
+            <section className="briefing-kpi-strip briefing-screen-only" aria-label="Tổng quan trạng thái briefing">
+              <div className="briefing-kpi-card">
+                <span className="briefing-kpi-label">Trạng thái</span>
+                <span className="briefing-kpi-value">{STATUS_LABEL[briefing.status]}</span>
+              </div>
+              <div className="briefing-kpi-card">
+                <span className="briefing-kpi-label">Kiểm chứng</span>
+                <span className="briefing-kpi-value">{briefing.validation_status}</span>
+              </div>
+              <div className="briefing-kpi-card">
+                <span className="briefing-kpi-label">Trích dẫn nguồn</span>
+                <span className="briefing-kpi-value">{citations.length} nguồn</span>
+              </div>
+              <div className="briefing-kpi-card">
+                <span className="briefing-kpi-label">Độ mới dữ liệu</span>
+                <span className="briefing-kpi-value">{briefing.is_stale ? 'Đã cũ (Stale)' : 'Mới nhất'}</span>
+              </div>
+            </section>
+
+            <nav className="briefing-toc briefing-screen-only" aria-label="Điều hướng nhanh các phần briefing">
+              {sectionOrder.map(({ key, title }) => (
+                <a key={key} href={`#section-${key}`}>
+                  {title}
+                </a>
+              ))}
+              <a href="#citations-title">Nguồn trích dẫn ({citations.length})</a>
+            </nav>
+
             <section className="card">
               <div className="briefing-summary">
                 <div>
