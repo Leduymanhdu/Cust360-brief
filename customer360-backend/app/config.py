@@ -3,9 +3,13 @@
 import os
 from collections.abc import Mapping
 from pathlib import Path
-from urllib.parse import quote_plus
+from urllib.parse import parse_qsl, quote_plus, urlencode, urlsplit, urlunsplit
+
+from dotenv import load_dotenv
 
 BASE_DIR = Path(__file__).resolve().parent.parent
+load_dotenv(BASE_DIR / ".env")
+
 DEV_DATABASE_URL = (
     "postgresql+psycopg://customer360:local-dev-only@localhost:5432/customer360"
 )
@@ -29,6 +33,25 @@ def _boolean(raw: str | None, default: bool = False) -> bool:
     return raw.strip().lower() in {"1", "true", "yes", "on"}
 
 
+def _normalize_database_url(database_url: str) -> str:
+    """Normalize PostgreSQL URLs for SQLAlchemy and Supabase TLS requirements."""
+    parts = urlsplit(database_url)
+    scheme = parts.scheme.lower()
+    if scheme in {"postgresql", "postgres"}:
+        scheme = "postgresql+psycopg"
+
+    query = parse_qsl(parts.query, keep_blank_values=True)
+    hostname = (parts.hostname or "").lower()
+    is_supabase = hostname.endswith((".supabase.co", ".supabase.com"))
+    has_sslmode = any(key.lower() == "sslmode" for key, _ in query)
+    if is_supabase and not has_sslmode:
+        query.append(("sslmode", "require"))
+
+    return urlunsplit(
+        (scheme, parts.netloc, parts.path, urlencode(query), parts.fragment)
+    )
+
+
 def app_environment(env: Mapping[str, str] | None = None) -> str:
     """Return the lower-cased deployment environment name."""
     source = os.environ if env is None else env
@@ -47,7 +70,7 @@ def build_database_url(env: Mapping[str, str] | None = None) -> str:
     source = os.environ if env is None else env
     explicit = (source.get("DATABASE_URL") or "").strip()
     if explicit:
-        return explicit
+        return _normalize_database_url(explicit)
 
     host = (source.get("POSTGRES_HOST") or "").strip()
     if host:
@@ -55,7 +78,8 @@ def build_database_url(env: Mapping[str, str] | None = None) -> str:
         password = quote_plus(source.get("POSTGRES_PASSWORD", ""))
         port = _positive_int(source.get("POSTGRES_PORT"), 5432)
         name = quote_plus(source.get("POSTGRES_DB", "customer360"))
-        return f"postgresql+psycopg://{user}:{password}@{host}:{port}/{name}"
+        database_url = f"postgresql+psycopg://{user}:{password}@{host}:{port}/{name}"
+        return _normalize_database_url(database_url)
 
     if app_environment(source) == "production":
         raise RuntimeError(
