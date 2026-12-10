@@ -1,11 +1,15 @@
 import asyncio
 from typing import Any
+from datetime import date, datetime, timezone
+from uuid import uuid4
 import jwt
 import httpx
 import pytest
 
 from app.main import app
+from app.models import CommercialRecord, PdfText
 from app.mock_data import (
+    ACCOUNT_ABC_COMPANY_ID,
     ACCOUNT_ABC_VIETNAM_ID,
     ACCOUNT_RESTRICTED_ID,
     SALES_USER_ID,
@@ -72,6 +76,25 @@ def test_openapi_documents_api_contract_and_bearer_security() -> None:
     assert "/api/v1/admin/import/pdf" in document["paths"]
     assert "/api/v1/admin/users/{user_id}/revoke-access" in document["paths"]
     assert "/api/v1/briefings/{briefing_id}/export" in document["paths"]
+    evidence_operation = document["paths"]["/api/v1/accounts/{account_id}/evidence"]["get"]
+    assert evidence_operation["security"] == [{"BearerAuth": []}]
+    assert {"200", "401", "403", "404", "422"} <= set(evidence_operation["responses"])
+    evidence_parameters = {
+        parameter["name"]: parameter
+        for parameter in evidence_operation["parameters"]
+    }
+    assert evidence_parameters["limit"]["schema"]["default"] == 50
+    assert evidence_parameters["limit"]["schema"]["maximum"] == 100
+    assert evidence_parameters["offset"]["schema"]["default"] == 0
+    evidence_models = document["components"]["schemas"]
+    assert evidence_models["EvidenceListResponse"]["properties"]["items"]["items"]["anyOf"]
+    assert "source_id" in evidence_models["PdfEvidence"]["required"]
+    assert evidence_models["EvidencePagination"]["required"] == [
+        "limit",
+        "offset",
+        "total",
+        "has_more",
+    ]
     assert "BearerAuth" in document["components"]["securitySchemes"]
     assert document["paths"]["/api/v1/accounts/search"]["get"]["security"] == [
         {"BearerAuth": []}
@@ -226,3 +249,144 @@ def test_seeded_user_id_is_stable() -> None:
         json={"email": "sales@songnhat.com.vn", "password": "SecurePass123!"},
     )
     assert login.json()["user"]["id"] == str(SALES_USER_ID)
+
+
+def test_account_evidence_returns_real_commercial_and_pdf_records() -> None:
+    commercial_id = uuid4()
+    pdf_id = uuid4()
+    source_record_id = f"EVIDENCE-TEST-{commercial_id}"
+
+    with SessionLocal() as db:
+        db.add(
+            CommercialRecord(
+                id=commercial_id,
+                account_id=ACCOUNT_ABC_VIETNAM_ID,
+                source_system="TEST-ERP",
+                source_record_id=source_record_id,
+                record_type="ORDER",
+                status="CONFIRMED",
+                currency="VND",
+                total_amount="125000000",
+                record_date=date(2026, 12, 1),
+                created_at=datetime(2026, 12, 8, 8, 30, tzinfo=timezone.utc),
+            )
+        )
+        db.add(
+            PdfText(
+                id=pdf_id,
+                account_id=ACCOUNT_ABC_VIETNAM_ID,
+                file_name="evidence-test.pdf",
+                file_hash="a" * 128,
+                page_number=3,
+                extracted_text="Screened test evidence.",
+                injection_flag=False,
+                is_usable=True,
+                extracted_at=datetime(2026, 12, 8, 9, 0, tzinfo=timezone.utc),
+            )
+        )
+        db.commit()
+
+    try:
+        response = request(
+            "GET",
+            f"/api/v1/accounts/{ACCOUNT_ABC_VIETNAM_ID}/evidence",
+            headers=SALES_HEADERS,
+            params={"limit": 50, "offset": 0},
+        )
+        assert response.status_code == 200
+        body = response.json()
+        assert body["account_id"] == str(ACCOUNT_ABC_VIETNAM_ID)
+        assert body["pagination"]["total"] >= 2
+
+        commercial = next(
+            item for item in body["items"]
+            if item["evidence_id"] == str(commercial_id)
+        )
+        assert commercial["evidence_type"] == "COMMERCIAL"
+        assert commercial["source_record_id"] == source_record_id
+        assert commercial["lineage"]["source_record_id"] == source_record_id
+        assert commercial["amount"] == "125000000.00"
+
+        pdf = next(
+            item for item in body["items"]
+            if item["evidence_id"] == str(pdf_id)
+        )
+        assert pdf["evidence_type"] == "PDF"
+        assert pdf["source_id"] == "a" * 128
+        assert pdf["page_number"] == 3
+        assert pdf["lineage"]["file_hash"] == "a" * 128
+
+        first_page = request(
+            "GET",
+            f"/api/v1/accounts/{ACCOUNT_ABC_VIETNAM_ID}/evidence",
+            headers=SALES_HEADERS,
+            params={"limit": 1, "offset": 0},
+        )
+        assert first_page.status_code == 200
+        assert len(first_page.json()["items"]) == 1
+        assert first_page.json()["pagination"]["limit"] == 1
+        assert first_page.json()["pagination"]["offset"] == 0
+        assert first_page.json()["pagination"]["total"] == body["pagination"]["total"]
+        assert first_page.json()["pagination"]["has_more"] is True
+
+        filtered = request(
+            "GET",
+            f"/api/v1/accounts/{ACCOUNT_ABC_VIETNAM_ID}/evidence",
+            headers=SALES_HEADERS,
+            params={
+                "evidence_type": "COMMERCIAL",
+                "record_type": "ORDER",
+                "currency": "VND",
+                "source_system": "TEST-ERP",
+            },
+        )
+        assert filtered.status_code == 200
+        assert all(item["evidence_type"] == "COMMERCIAL" for item in filtered.json()["items"])
+        assert any(item["evidence_id"] == str(commercial_id) for item in filtered.json()["items"])
+    finally:
+        with SessionLocal() as db:
+            commercial = db.get(CommercialRecord, commercial_id)
+            pdf = db.get(PdfText, pdf_id)
+            if commercial is not None:
+                db.delete(commercial)
+            if pdf is not None:
+                db.delete(pdf)
+            db.commit()
+
+
+def test_account_evidence_empty_for_account_without_evidence() -> None:
+    response = request(
+        "GET",
+        f"/api/v1/accounts/{ACCOUNT_ABC_COMPANY_ID}/evidence",
+        headers=SALES_HEADERS,
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["account_id"] == str(ACCOUNT_ABC_COMPANY_ID)
+    assert body["items"] == []
+    assert body["pagination"]["total"] == 0
+    assert body["pagination"]["has_more"] is False
+    assert body["pagination"]["limit"] == 50
+    assert body["pagination"]["offset"] == 0
+
+
+def test_account_evidence_status_errors() -> None:
+    missing_bearer = request(
+        "GET",
+        f"/api/v1/accounts/{ACCOUNT_ABC_VIETNAM_ID}/evidence",
+    )
+    assert missing_bearer.status_code == 401
+
+    denied = request(
+        "GET",
+        f"/api/v1/accounts/{ACCOUNT_RESTRICTED_ID}/evidence",
+        headers=SALES_HEADERS,
+    )
+    assert denied.status_code == 403
+
+    missing_account = request(
+        "GET",
+        f"/api/v1/accounts/{uuid4()}/evidence",
+        headers=ADMIN_HEADERS,
+    )
+    assert missing_account.status_code == 404

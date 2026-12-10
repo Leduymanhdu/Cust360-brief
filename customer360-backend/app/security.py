@@ -1,4 +1,4 @@
-"""Database-backed Bearer authentication and role/account-scope authorization."""
+"""Xác thực Bearer và phân quyền theo vai trò/phạm vi tài khoản từ database."""
 
 from typing import Any
 from uuid import UUID
@@ -23,12 +23,12 @@ def get_current_user(
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
-    """Validate Bearer JWT token, verify user existence and active status in DB.
+    """Xác thực JWT Bearer và kiểm tra người dùng còn tồn tại, đang hoạt động.
 
-    Returns an authenticated context dict containing:
-    - 'user': UserSummary
-    - 'account_ids': set of accessible UUIDs (Account Scope)
-    - 'db_user': User ORM instance
+    Trả về context xác thực gồm:
+    - ``user``: thông tin người dùng;
+    - ``account_ids``: các tài khoản người dùng được phép truy cập;
+    - ``db_user``: entity người dùng trong database.
     """
     if credentials is None or not credentials.credentials:
         raise HTTPException(
@@ -54,7 +54,7 @@ def get_current_user(
             headers={"WWW-Authenticate": "Bearer"},
         )
 
-    # Database query for live user
+    # Không chỉ tin JWT; phải kiểm tra trạng thái người dùng hiện tại trong database.
     user = get_user_by_id(db, user_id)
     if user is None:
         raise HTTPException(
@@ -70,7 +70,7 @@ def get_current_user(
             headers={"WWW-Authenticate": "Bearer"},
         )
 
-    # Resolve account scope from database
+    # Lấy lại phạm vi tài khoản từ database để tránh dùng dữ liệu quyền đã cũ.
     account_ids = get_user_account_ids(db, user.id, user.role)
 
     user_summary = UserSummary(
@@ -88,7 +88,7 @@ def get_current_user(
 
 
 def require_role(*allowed_roles: UserRole):
-    """Factory dependency enforcing Role-Based Access Control (RBAC)."""
+    """Tạo dependency kiểm tra vai trò theo mô hình RBAC."""
     def _role_checker(user: dict[str, Any] = Depends(get_current_user)) -> dict[str, Any]:
         user_role = user["user"].role
         if user_role not in allowed_roles:
@@ -101,7 +101,7 @@ def require_role(*allowed_roles: UserRole):
 
 
 def require_admin(user: dict[str, Any] = Depends(get_current_user)) -> dict[str, Any]:
-    """Dependency enforcing ADMIN role."""
+    """Dependency yêu cầu người dùng có vai trò ADMIN."""
     if user["user"].role != UserRole.ADMIN:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
@@ -111,10 +111,10 @@ def require_admin(user: dict[str, Any] = Depends(get_current_user)) -> dict[str,
 
 
 def check_account_access(user: dict[str, Any], account_id: UUID) -> None:
-    """Enforce Account Scope authorization.
+    """Kiểm tra quyền truy cập theo phạm vi tài khoản.
 
-    Admins bypass individual account restrictions.
-    Non-admin users are restricted to assigned accounts in user_account_access.
+    ADMIN được truy cập tất cả tài khoản. Người dùng khác chỉ truy cập các
+    tài khoản có grant trong bảng user_account_access.
     """
     if user["user"].role == UserRole.ADMIN:
         return

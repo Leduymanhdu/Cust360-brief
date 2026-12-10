@@ -155,3 +155,80 @@ class CommercialFacts(APIModel):
     order_total: Decimal
     record_count: int = Field(ge=0)
     as_of: date
+
+
+class EvidenceLineage(APIModel):
+    evidence_id: UUID = Field(description="Identifier of the stored evidence row.")
+    source_system: str | None = Field(
+        default=None,
+        description="Originating commercial system; null for PDF evidence.",
+    )
+    source_record_id: str | None = Field(
+        default=None,
+        description="Identifier of the record in its originating system.",
+    )
+    file_name: str | None = Field(default=None, description="Original PDF filename.")
+    file_hash: str | None = Field(
+        default=None,
+        description="Persisted hash identifying the source PDF.",
+    )
+    page_number: int | None = Field(
+        default=None,
+        description="1-based PDF page number; null if page attribution is unavailable.",
+    )
+
+
+class CommercialEvidence(APIModel):
+    evidence_id: UUID = Field(description="Identifier of this stored evidence row.")
+    evidence_type: Literal["COMMERCIAL"] = "COMMERCIAL"
+    account_id: UUID
+    source_id: str = Field(
+        description="Source-system record identifier; same value as source_record_id.",
+    )
+    source_system: str = Field(description="System that originated the commercial record.")
+    source_record_id: str = Field(description="Record identifier in source_system.")
+    record_type: Literal["QUOTATION", "ORDER"]
+    status: str
+    currency: Literal["VND", "USD"]
+    amount: Decimal = Field(description="Total record amount, serialized as a decimal string.")
+    record_date: date
+    refresh_at: datetime = Field(
+        description="Timestamp when this evidence row was stored, in ISO 8601 format.",
+    )
+    lineage: EvidenceLineage
+
+
+class PdfEvidence(APIModel):
+    evidence_id: UUID = Field(description="Identifier of this stored evidence row.")
+    evidence_type: Literal["PDF"] = "PDF"
+    account_id: UUID
+    file_name: str
+    file_hash: str = Field(
+        description="Persisted hash of the source PDF; also returned as source_id.",
+    )
+    source_id: str = Field(description="Persisted hash identifying the source PDF.")
+    page_number: int | None = None
+    extracted_text: str | None = None
+    source_date: date | None = Field(
+        description="Source document date; null in v1 because it is not stored.",
+    )
+    refresh_at: datetime = Field(
+        description="Timestamp when PDF text was extracted, in ISO 8601 format.",
+    )
+    is_usable: Literal[True] = True
+    lineage: EvidenceLineage
+
+
+class EvidencePagination(APIModel):
+    limit: int = Field(ge=1, le=100, description="Page size requested; defaults to 50.")
+    offset: int = Field(ge=0, description="Zero-based number of matching items to skip.")
+    total: int = Field(ge=0, description="Total matching items before pagination.")
+    has_more: bool = Field(description="Whether another page is available.")
+
+
+class EvidenceListResponse(APIModel):
+    account_id: UUID
+    items: list[CommercialEvidence | PdfEvidence] = Field(
+        description="Matching evidence records. Empty when this account has no evidence.",
+    )
+    pagination: EvidencePagination

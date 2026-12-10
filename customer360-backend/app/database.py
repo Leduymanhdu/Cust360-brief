@@ -1,7 +1,7 @@
-"""SQLAlchemy engine, ORM base, request sessions, and connectivity check.
+"""Engine SQLAlchemy, ORM base, session theo request và kiểm tra kết nối.
 
-Database schema changes are owned by Alembic migrations; this module never
-creates or alters tables at application startup.
+Thay đổi cấu trúc database do Alembic quản lý; module này không tự tạo hoặc
+sửa bảng khi ứng dụng khởi động.
 """
 
 from collections.abc import Iterator
@@ -22,11 +22,11 @@ SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False
 
 
 class Base(DeclarativeBase):
-    """Base class for SQLAlchemy models."""
+    """Lớp cơ sở cho tất cả model SQLAlchemy."""
 
 
 def get_db() -> Iterator[Session]:
-    """Yield a database session per request and close it afterwards."""
+    """Tạo session database cho một request, sau đó đóng session."""
     session = SessionLocal()
     try:
         yield session
@@ -35,15 +35,15 @@ def get_db() -> Iterator[Session]:
 
 
 def ping_database() -> None:
-    """Run a trivial query so callers can detect an unreachable database."""
+    """Chạy truy vấn đơn giản để kiểm tra database có sẵn sàng không."""
     with engine.connect() as connection:
         connection.execute(text("SELECT 1"))
 
 
 def init_db() -> None:
-    """Seed demo rows only when explicitly enabled in development.
+    """Tạo dữ liệu demo chỉ khi bật rõ trong môi trường development.
 
-    Schema creation is intentionally delegated to Alembic.
+    Việc tạo cấu trúc bảng luôn được giao cho Alembic.
     """
     if not config.SEED_DEMO_DATA:
         return

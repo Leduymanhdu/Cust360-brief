@@ -95,6 +95,116 @@ khai báo các bảng cần cho authentication/account scope.
   account active, người dùng khác chỉ xem account active được cấp quyền.
 - API admin thu hồi quyền xóa grant tương ứng trong PostgreSQL.
 
+## Contract: account evidence
+
+`GET /api/v1/accounts/{account_id}/evidence` yêu cầu Bearer token và chỉ trả
+evidence đã lưu cho account đang active mà caller được phép truy cập. Không tạo
+record thay thế khi nguồn dữ liệu trống.
+
+### Loại evidence
+
+- `PDF`: mỗi item là một trang PDF đã trích xuất text và qua security screening.
+  Chỉ `is_usable=true` được trả về. `source_id` và `file_hash` là giá trị hash
+  file nguồn được lưu; `lineage` giữ filename, hash và số trang. V1 không chốt
+  thuật toán hash. `source_date` là `null` vì ngày nguồn chưa được lưu.
+- `COMMERCIAL`: quotation hoặc order. `source_id` bằng `source_record_id` từ
+  hệ thống nguồn; `source_system` xác định hệ thống, `lineage` lặp lại hai giá
+  trị này để truy vết. `amount` là tổng tiền decimal, `currency` là `VND` hoặc
+  `USD`.
+
+### Query parameters
+
+| Tham số | Mặc định / giới hạn | Phạm vi |
+| --- | --- | --- |
+| `evidence_type` | `ALL`; `ALL`, `COMMERCIAL`, `PDF` | Chọn loại evidence |
+| `source_system` | Không mặc định; tối đa 100 ký tự | Chỉ commercial |
+| `record_type` | `QUOTATION` hoặc `ORDER` | Chỉ commercial |
+| `status` | Không mặc định; tối đa 30 ký tự | Chỉ commercial |
+| `currency` | `VND` hoặc `USD` | Chỉ commercial |
+| `limit` | `50`; từ 1 đến 100 | Phân trang offset |
+| `offset` | `0`; số nguyên không âm | Phân trang offset |
+
+Các bộ lọc commercial không loại hoặc lọc PDF khi `evidence_type=ALL`; chúng
+không có tác dụng khi `evidence_type=PDF`. V1 không hỗ trợ lọc PDF theo
+filename/hash/page/date, lọc commercial theo khoảng ngày, sắp xếp do client
+chọn, cursor pagination, hoặc page/size pagination.
+
+### Response 200
+
+```json
+{
+  "account_id": "20000000-0000-4000-8000-000000000001",
+  "items": [
+    {
+      "evidence_id": "30000000-0000-4000-8000-000000000001",
+      "evidence_type": "PDF",
+      "account_id": "20000000-0000-4000-8000-000000000001",
+      "file_name": "quotation.pdf",
+      "file_hash": "<persisted-file-hash>",
+      "source_id": "<persisted-file-hash>",
+      "page_number": 3,
+      "extracted_text": "Extracted and screened page text",
+      "source_date": null,
+      "refresh_at": "2026-12-08T09:00:00Z",
+      "is_usable": true,
+      "lineage": {
+        "evidence_id": "30000000-0000-4000-8000-000000000001",
+        "source_system": null,
+        "source_record_id": null,
+        "file_name": "quotation.pdf",
+        "file_hash": "<persisted-file-hash>",
+        "page_number": 3
+      }
+    },
+    {
+      "evidence_id": "30000000-0000-4000-8000-000000000002",
+      "evidence_type": "COMMERCIAL",
+      "account_id": "20000000-0000-4000-8000-000000000001",
+      "source_id": "ERP-ORDER-123",
+      "source_system": "ERP",
+      "source_record_id": "ERP-ORDER-123",
+      "record_type": "ORDER",
+      "status": "CONFIRMED",
+      "currency": "VND",
+      "amount": "125000000.00",
+      "record_date": "2026-12-01",
+      "refresh_at": "2026-12-08T08:30:00Z",
+      "lineage": {
+        "evidence_id": "30000000-0000-4000-8000-000000000002",
+        "source_system": "ERP",
+        "source_record_id": "ERP-ORDER-123",
+        "file_name": null,
+        "file_hash": null,
+        "page_number": null
+      }
+    }
+  ],
+  "pagination": {
+    "limit": 50,
+    "offset": 0,
+    "total": 2,
+    "has_more": false
+  }
+}
+```
+
+`items` chỉ chứa records khớp với loại và bộ lọc. `total` được tính sau lọc,
+trước phân trang. Kết quả sắp xếp theo `refresh_at` giảm dần, sau đó
+`evidence_type` và `evidence_id` tăng dần. Khi account không có evidence, vẫn
+trả `200` theo cùng schema với `items: []`, `total: 0`, `has_more: false`.
+
+### Lỗi
+
+| HTTP | Ý nghĩa |
+| --- | --- |
+| `401` | Thiếu/sai/hết hạn Bearer token hoặc user không còn active |
+| `403` | User đã xác thực nhưng không có quyền trên account |
+| `404` | Account không tồn tại hoặc không active (sau khi kiểm tra quyền) |
+| `422` | `account_id`, query parameter hoặc giới hạn phân trang không hợp lệ |
+
+Body lỗi theo schema chung `{"detail": "..."}`; lỗi validation `422` dùng
+`detail` dạng danh sách lỗi của FastAPI.
+
 ## Security validation khi import
 
 Admin uploads are checked before they enter the import queue:

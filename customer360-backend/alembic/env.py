@@ -1,4 +1,4 @@
-﻿"""Alembic environment driven by the application's environment variables."""
+﻿"""Môi trường Alembic, đọc cấu hình database từ ứng dụng."""
 
 from logging.config import fileConfig
 
@@ -12,15 +12,14 @@ config = context.config
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
-# The ORM currently describes only the authentication/account-scope tables,
-# not every domain table in the initial schema. Keep metadata unset so
-# autogenerate cannot propose dropping tables it does not know about. Schema
-# changes remain explicit, reviewed Alembic revisions.
+# ORM hiện chỉ mô tả một phần bảng nghiệp vụ. Không dùng metadata tự động để
+# tránh Alembic đề xuất xóa các bảng mà nó chưa nhận diện được. Mọi thay đổi
+# schema phải được viết thành migration rõ ràng và review trước khi áp dụng.
 target_metadata = None
 
 
 def run_migrations_offline() -> None:
-    """Emit SQL to stdout without connecting to the database."""
+    """Xuất SQL migration ra stdout mà không kết nối database."""
     context.configure(
         url=app_config.DATABASE_URL,
         target_metadata=target_metadata,
@@ -32,7 +31,7 @@ def run_migrations_offline() -> None:
 
 
 def run_migrations_online() -> None:
-    """Apply migrations against the database in DATABASE_URL."""
+    """Áp dụng migration vào database được cấu hình bởi DATABASE_URL."""
     connectable = create_engine(app_config.DATABASE_URL, poolclass=pool.NullPool)
     with connectable.connect() as connection:
         context.configure(connection=connection, target_metadata=target_metadata)

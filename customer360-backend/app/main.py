@@ -21,8 +21,8 @@ cors_origins = [
 
 @asynccontextmanager
 async def lifespan(_: FastAPI) -> AsyncIterator[None]:
-    # Alembic creates/updates schema before the API starts. This only seeds
-    # optional demo rows when explicitly enabled in development.
+    # Alembic tạo/cập nhật schema trước khi API chạy. Dữ liệu demo chỉ được
+    # thêm khi cấu hình development bật tùy chọn seed.
     init_db()
     yield
 
@@ -60,6 +60,7 @@ app.add_middleware(
     allow_headers=["Authorization", "Content-Type"],
 )
 
+# Đăng ký các router theo phiên bản API; tất cả endpoint đều bắt đầu bằng /api/v1.
 app.include_router(auth.router, prefix=API_PREFIX)
 app.include_router(accounts.router, prefix=API_PREFIX)
 app.include_router(briefings.router, prefix=API_PREFIX)
@@ -92,6 +93,7 @@ def health_db() -> dict[str, str]:
     try:
         ping_database()
     except SQLAlchemyError as exc:
+        # Không che giấu lỗi kết nối; trả mã 503 để caller biết database chưa sẵn sàng.
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="PostgreSQL is unreachable.",

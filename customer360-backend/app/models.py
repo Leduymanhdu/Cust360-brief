@@ -130,6 +130,7 @@ class CommercialRecord(Base):
     currency: Mapped[str] = mapped_column(CHAR(3), nullable=False)
     total_amount: Mapped[float] = mapped_column(Numeric(20, 2), nullable=False)
     record_date: Mapped[date] = mapped_column(Date, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, nullable=False)
 
 
 class PdfText(Base):

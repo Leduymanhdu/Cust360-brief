@@ -1,4 +1,4 @@
-﻿"""Runtime configuration for PostgreSQL access, uploads, and the API."""
+﻿"""Cấu hình chạy ứng dụng: PostgreSQL, tệp tải lên và API."""
 
 import os
 from collections.abc import Mapping
@@ -8,7 +8,7 @@ from urllib.parse import quote_plus
 from dotenv import load_dotenv
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-# Load local development settings; deployment environment variables always win.
+# Đọc cấu hình phát triển từ .env; biến môi trường deploy luôn được ưu tiên.
 load_dotenv(BASE_DIR / ".env")
 DEV_DATABASE_URL = (
     "postgresql+psycopg://customer360:local-dev-only@localhost:5432/customer360"
@@ -34,19 +34,18 @@ def _boolean(raw: str | None, default: bool = False) -> bool:
 
 
 def app_environment(env: Mapping[str, str] | None = None) -> str:
-    """Return the lower-cased deployment environment name."""
+    """Trả về tên môi trường triển khai đã chuyển thành chữ thường."""
     source = os.environ if env is None else env
     return (source.get("APP_ENV") or "development").strip().lower()
 
 
 def build_database_url(env: Mapping[str, str] | None = None) -> str:
-    """Resolve the SQLAlchemy database URL from the environment.
+    """Tạo URL kết nối SQLAlchemy từ biến môi trường.
 
-    ``DATABASE_URL`` takes precedence; otherwise the URL is assembled from the
-    ``POSTGRES_*`` parts. Outside production a local development default is
-    used so the API can start against ``docker compose up postgres``. In
-    production a missing configuration is a startup error rather than a silent
-    fallback to development credentials.
+    ``DATABASE_URL`` được ưu tiên; nếu không có thì URL được ghép từ các biến
+    ``POSTGRES_*``. Trong môi trường phát triển, ứng dụng dùng cấu hình local mặc
+    định để kết nối tới container PostgreSQL. Môi trường production bắt buộc phải
+    khai báo cấu hình database và không được dùng credential phát triển.
     """
     source = os.environ if env is None else env
     explicit = (source.get("DATABASE_URL") or "").strip()
