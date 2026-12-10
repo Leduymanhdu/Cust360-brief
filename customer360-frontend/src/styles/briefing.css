@@ -7,10 +7,10 @@
 
 .briefing-page {
   min-width: 320px;
-  color: #172b4d;
-  background: #f4f7fb;
-  font-family: "Segoe UI", Arial, sans-serif;
-  font-size: 14px;
+  color: var(--color-text);
+  background: transparent;
+  font-family: var(--font-family-base);
+  font-size: var(--font-size-base);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
@@ -27,76 +27,145 @@
 }
 
 .briefing-page {
-  width: min(1440px, 100%);
-  min-height: 100vh;
+  width: min(1200px, calc(100% - 40px));
+  min-height: 0;
   margin: 0 auto;
-  padding: 32px 48px 24px;
+  padding: var(--space-8) 0 var(--space-12);
 }
 
 .briefing-header {
-  margin-bottom: 26px;
+  margin-bottom: var(--space-5);
 }
 
 .breadcrumb {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
-  margin-bottom: 28px;
-  color: #7a8799;
-  font-size: 0.84rem;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
 }
 
 .breadcrumb [aria-current="page"] {
-  color: #42526b;
-  font-weight: 600;
+  color: var(--color-text-strong);
+  font-weight: var(--font-weight-semibold);
 }
 
 .header-main {
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
-  gap: 24px;
+  flex-wrap: wrap;
+  gap: var(--space-4);
 }
 
 .page-kicker,
 .section-eyebrow {
-  margin: 0 0 7px;
-  color: #61738d;
-  font-size: 0.7rem;
-  font-weight: 700;
-  letter-spacing: 0.105em;
+  margin: 0 0 var(--space-1);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-bold);
+  letter-spacing: 0.1em;
 }
 
 .header-main h1 {
   margin: 0;
-  color: #142b4a;
-  font-family: "Segoe UI", Arial, sans-serif;
-  font-size: clamp(1.8rem, 3vw, 2.3rem);
-  font-weight: 800;
-  letter-spacing: -0.045em;
-  line-height: 1.2;
+  color: var(--color-text-strong);
+  font-family: var(--font-family-base);
+  font-size: clamp(1.5rem, 2.5vw, var(--font-size-3xl));
+  font-weight: var(--font-weight-extrabold);
+  letter-spacing: -0.03em;
+  line-height: var(--line-height-tight);
 }
 
 .header-account {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 9px;
-  margin: 9px 0 4px;
-  color: #334866;
-  font-size: 1rem;
-  font-weight: 600;
+  gap: var(--space-2);
+  margin: var(--space-2) 0 var(--space-1);
+  color: var(--color-text);
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-semibold);
 }
 
 .header-account span {
-  color: #9aa8b9;
+  color: var(--color-text-subtle);
 }
 
 .updated-at {
   margin: 0;
-  color: #7d8b9d;
-  font-size: 0.84rem;
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.briefing-kpi-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+}
+
+.briefing-kpi-card {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-xs);
+}
+
+.briefing-kpi-label {
+  color: var(--color-text-muted);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.briefing-kpi-value {
+  color: var(--color-text-strong);
+  font-size: var(--font-size-md);
+  font-weight: var(--font-weight-bold);
+}
+
+.briefing-toc {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+  padding: var(--space-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+
+.briefing-toc a {
+  display: inline-flex;
+  min-height: 34px;
+  align-items: center;
+  padding: 0 var(--space-3);
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-alt);
+  border: 1px solid var(--color-border);
+  color: var(--color-text);
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  text-decoration: none;
+  transition: background-color var(--transition-fast), border-color var(--transition-fast);
+}
+
+.briefing-toc a:hover {
+  background: var(--color-primary-soft);
+  border-color: var(--color-primary-border);
+  color: var(--color-primary);
+}
+
+.briefing-toc a:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
 }
 
 .button {
