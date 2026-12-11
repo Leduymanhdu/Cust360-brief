@@ -135,6 +135,21 @@ class ImportJobResponse(APIModel):
     message: str
 
 
+class CrosswalkPdfPreviewResponse(APIModel):
+    file_name: str
+    status: Literal[
+        "READY_FOR_REVIEW",
+        "REJECTED",
+        "NEEDS_OCR",
+        "EXTRACTION_FAILED",
+    ]
+    security_results: dict[str, dict[str, Any]]
+    suggested_source_account_id: str | None = None
+    suggested_source_account_name: str | None = None
+    preview_text: str | None = None
+    rejection_reason: str | None = None
+
+
 class RevokeAccessRequest(APIModel):
     account_id: UUID
     reason: str = Field(min_length=1, max_length=500)
