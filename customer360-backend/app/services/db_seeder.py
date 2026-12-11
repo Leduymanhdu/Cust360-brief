@@ -9,6 +9,7 @@ SALES_USER_ID = UUID("10000000-0000-4000-8000-000000000001")
 ADMIN_USER_ID = UUID("10000000-0000-4000-8000-000000000002")
 SERVICE_USER_ID = UUID("10000000-0000-4000-8000-000000000003")
 INACTIVE_USER_ID = UUID("10000000-0000-4000-8000-000000000004")
+REVIEWER_USER_ID = UUID("10000000-0000-4000-8000-000000000005")
 
 ACCOUNT_ABC_VIETNAM_ID = UUID("20000000-0000-4000-8000-000000000001")
 ACCOUNT_ABC_COMPANY_ID = UUID("20000000-0000-4000-8000-000000000002")
@@ -115,4 +116,19 @@ def seed_initial_data(db: Session) -> None:
         access5 = UserAccountAccess(user_id=ADMIN_USER_ID, account_id=ACCOUNT_RESTRICTED_ID)
 
         db.add_all([access1, access2, access3, access4, access5])
+        db.commit()
+
+    existing_reviewer = db.query(User).filter_by(email="reviewer@songnhat.com.vn").first()
+    if not existing_reviewer:
+        db.add(
+            User(
+                id=REVIEWER_USER_ID,
+                email="reviewer@songnhat.com.vn",
+                password_hash=hash_password("ReviewerPass123!"),
+                full_name="Crosswalk Reviewer",
+                role="REVIEWER",
+                is_active=True,
+                failed_login_attempts=0,
+            )
+        )
         db.commit()
