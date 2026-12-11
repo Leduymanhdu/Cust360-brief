@@ -99,6 +99,10 @@ khai báo các bảng cần cho authentication/account scope.
 
 Admin uploads are checked before they enter the import queue:
 
+- `POST /api/v1/admin/crosswalk/pdf/preview`: ADMIN-only, runs the same PDF
+  security gates before extracting text, and returns a bounded preview plus
+  editable source-account ID/name suggestions. It does not create a Crosswalk
+  row or retain the uploaded PDF; scanned PDFs return `NEEDS_OCR`.
 - `POST /api/v1/admin/import/pdf`: Gate 1 validates PDF structure/safety, Gate 2
   scans for prompt injection, and Gate 3 detects PII.
 - `POST /api/v1/admin/import/csv`: Gate 1 is recorded as `SKIP` because it only
@@ -111,4 +115,4 @@ Admin uploads are checked before they enter the import queue:
   is `PROCESSING` for accepted uploads and `FAILED` for rejected uploads. Uploads
   and reports are retained under the configured upload/report directories.
 - Docker Compose mounts upload storage as a named volume. The API image includes
-  `security_scripts` so the same gates run in Docker and on the host.
+  `security_scripts` and the PDF text validator used by Crosswalk preview.

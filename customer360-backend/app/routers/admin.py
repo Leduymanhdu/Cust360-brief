@@ -2,7 +2,9 @@ import csv
 import hashlib
 import io
 import json
+import re
 import shutil
+import sys
 import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
@@ -17,6 +19,7 @@ from app.database import get_db
 from app.models import Account, ImportJob, User, UserAccountAccess
 from app.schemas import (
     ErrorResponse,
+    CrosswalkPdfPreviewResponse,
     ImportJobResponse,
     RevokeAccessRequest,
     RevokeAccessResponse,
@@ -24,14 +27,36 @@ from app.schemas import (
 from app.security import require_admin
 from app.services.security_import_service import SecurityImportService
 
+PROJECT_DIR = Path(__file__).resolve().parents[3]
+if str(PROJECT_DIR) not in sys.path:
+    sys.path.insert(0, str(PROJECT_DIR))
+
+from data_cleaning.validators.pdf_validator import extract_pdf_text
+
 router = APIRouter(prefix="/admin", tags=["Administration"])
 MAX_UPLOAD_BYTES = 10 * 1024 * 1024
+MAX_PREVIEW_TEXT_CHARS = 1000
 CSV_CONTENT_TYPES = {
     "text/csv",
     "application/csv",
     "application/vnd.ms-excel",
     "application/octet-stream",
 }
+SOURCE_ACCOUNT_ID_LABELS = (
+    r"source[\s_-]+account[\s_-]+(?:id|number|no\.?)",
+    r"customer[\s_-]+(?:id|number|no\.?)",
+    r"account[\s_-]+(?:id|number|no\.?)",
+    r"mã(?:\s+số)?\s+(?:khách hàng|tài khoản|kh)",
+    r"mã\s+định danh",
+)
+SOURCE_ACCOUNT_NAME_LABELS = (
+    r"source[\s_-]+account[\s_-]+name",
+    r"customer[\s_-]+name",
+    r"account[\s_-]+name",
+    r"company[\s_-]+name",
+    r"legal[\s_-]+name",
+    r"tên\s+(?:khách hàng|tài khoản|công ty|pháp nhân)",
+)
 INJECTION_TERMS = (
     "ignore previous instructions",
     "system prompt",
@@ -39,16 +64,46 @@ INJECTION_TERMS = (
 )
 
 
-async def _read_upload(file: UploadFile, allowed_types: set[str]) -> bytes:
+async def _read_upload(
+    file: UploadFile,
+    allowed_types: set[str],
+    max_bytes: int = MAX_UPLOAD_BYTES,
+    limit_message: str = "File exceeds the 10 MiB limit.",
+) -> bytes:
     if file.content_type not in allowed_types:
         raise HTTPException(
             status_code=400,
             detail="Unsupported file content type.",
         )
-    content = await file.read(MAX_UPLOAD_BYTES + 1)
-    if len(content) > MAX_UPLOAD_BYTES:
-        raise HTTPException(status_code=413, detail="File exceeds the 10 MiB limit.")
+    content = await file.read(max_bytes + 1)
+    if len(content) > max_bytes:
+        raise HTTPException(status_code=413, detail=limit_message)
     return content
+
+
+def _suggest_labeled_value(
+    text: str,
+    labels: tuple[str, ...],
+    max_length: int,
+) -> str | None:
+    label_pattern = "|".join(f"(?:{label})" for label in labels)
+    match = re.search(
+        rf"^\s*(?:{label_pattern})\s*(?:[:：=#-]\s*)?(?P<value>[^\r\n]+)",
+        text,
+        flags=re.IGNORECASE | re.MULTILINE,
+    )
+    if match is None:
+        return None
+    value = match.group("value").split("|", 1)[0].strip()
+    return value if value and len(value) <= max_length else None
+
+
+def _safe_gate_results(result: dict) -> dict[str, dict]:
+    gates = result.get("gates", {})
+    for gate in gates.values():
+        if isinstance(gate, dict):
+            gate.pop("filepath", None)
+    return gates
 
 
 def _update_report(result: dict) -> None:
@@ -260,6 +315,110 @@ async def import_pdf(
         admin=admin,
         db=db,
     )
+
+
+@router.post(
+    "/crosswalk/pdf/preview",
+    response_model=CrosswalkPdfPreviewResponse,
+    dependencies=[Depends(require_admin)],
+    summary="Upload a PDF and preview suggested Crosswalk identifiers",
+    responses={
+        400: {"model": ErrorResponse, "description": "Unsupported or invalid PDF file."},
+        401: {"model": ErrorResponse, "description": "Authentication required."},
+        403: {"model": ErrorResponse, "description": "Administrator role required."},
+        413: {"model": ErrorResponse, "description": "File exceeds the configured upload limit."},
+    },
+)
+async def preview_crosswalk_pdf(
+    file: UploadFile = File(..., description="PDF file for Crosswalk preview."),
+) -> CrosswalkPdfPreviewResponse:
+    """Validate a PDF and return editable identity suggestions without storing it."""
+    if not file.filename or not file.filename.lower().endswith(".pdf"):
+        raise HTTPException(status_code=400, detail="A .pdf file is required.")
+
+    content = await _read_upload(
+        file,
+        {"application/pdf"},
+        max_bytes=config.MAX_UPLOAD_BYTES,
+        limit_message=(
+            f"File exceeds the configured {config.MAX_UPLOAD_BYTES} byte limit."
+        ),
+    )
+    file_name = Path(file.filename.replace("\\", "/")).name
+    staging_root = config.UPLOAD_DIR / "staging"
+    staging_root.mkdir(parents=True, exist_ok=True)
+
+    with tempfile.TemporaryDirectory(
+        prefix="crosswalk-preview-",
+        dir=staging_root,
+    ) as temp_name:
+        staged_file = Path(temp_name) / "upload.pdf"
+        staged_file.write_bytes(content)
+
+        service = SecurityImportService(
+            report_dir=Path(temp_name),
+            output_dir=Path(temp_name) / "output",
+        )
+        result = await run_in_threadpool(
+            service.import_file,
+            str(staged_file),
+            stop_on_gate1_failure=True,
+        )
+        security_results = _safe_gate_results(result)
+
+        if result.get("decision") != "ACCEPT":
+            return CrosswalkPdfPreviewResponse(
+                file_name=file_name,
+                status="REJECTED",
+                security_results=security_results,
+                rejection_reason=(
+                    result.get("rejection_reason")
+                    or "PDF did not pass security validation."
+                ),
+            )
+
+        try:
+            extracted_text = await run_in_threadpool(
+                extract_pdf_text,
+                staged_file,
+            )
+        except (OSError, RuntimeError, ValueError) as exc:
+            return CrosswalkPdfPreviewResponse(
+                file_name=file_name,
+                status="EXTRACTION_FAILED",
+                security_results=security_results,
+                rejection_reason=(
+                    f"PDF text extraction failed: {type(exc).__name__}: {exc}"
+                ),
+            )
+
+        preview_text = extracted_text.strip()
+        if not preview_text:
+            return CrosswalkPdfPreviewResponse(
+                file_name=file_name,
+                status="NEEDS_OCR",
+                security_results=security_results,
+                rejection_reason=(
+                    "No selectable text was found in the PDF. OCR is required."
+                ),
+            )
+
+        return CrosswalkPdfPreviewResponse(
+            file_name=file_name,
+            status="READY_FOR_REVIEW",
+            security_results=security_results,
+            suggested_source_account_id=_suggest_labeled_value(
+                preview_text,
+                SOURCE_ACCOUNT_ID_LABELS,
+                255,
+            ),
+            suggested_source_account_name=_suggest_labeled_value(
+                preview_text,
+                SOURCE_ACCOUNT_NAME_LABELS,
+                500,
+            ),
+            preview_text=preview_text[:MAX_PREVIEW_TEXT_CHARS],
+        )
 
 
 @router.post(

@@ -12,6 +12,7 @@ COPY customer360-backend/app ./customer360-backend/app
 COPY customer360-backend/alembic.ini ./customer360-backend/alembic.ini
 COPY customer360-backend/alembic ./customer360-backend/alembic
 COPY security_scripts ./security_scripts
+COPY data_cleaning/validators/pdf_validator.py ./data_cleaning/validators/pdf_validator.py
 
 WORKDIR /app/customer360-backend
 
