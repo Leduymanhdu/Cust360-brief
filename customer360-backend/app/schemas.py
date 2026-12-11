@@ -25,6 +25,13 @@ class UserRole(str, Enum):
     ADMIN = "ADMIN"
     SALES = "SALES"
     SERVICE = "SERVICE"
+    REVIEWER = "REVIEWER"
+
+
+class CrosswalkReviewStatus(str, Enum):
+    PENDING = "PENDING"
+    APPROVED = "APPROVED"
+    REJECTED = "REJECTED"
 
 
 class UserSummary(APIModel):
@@ -148,6 +155,33 @@ class CrosswalkPdfPreviewResponse(APIModel):
     suggested_source_account_name: str | None = None
     preview_text: str | None = None
     rejection_reason: str | None = None
+
+
+class CrosswalkCreateRequest(APIModel):
+    source_system: str = Field(min_length=1, max_length=100)
+    source_account_id: str = Field(min_length=1, max_length=255)
+    source_account_name: str | None = Field(default=None, max_length=500)
+    account_id: UUID
+    source_pdf_name: str | None = Field(default=None, max_length=500)
+    source_pdf_path: str | None = Field(default=None, max_length=1000)
+
+
+class CrosswalkReviewRequest(APIModel):
+    review_status: Literal["APPROVED", "REJECTED"]
+
+
+class CrosswalkResponse(APIModel):
+    id: UUID
+    source_system: str
+    source_account_id: str
+    source_account_name: str | None = None
+    account_id: UUID
+    mapped_by: UUID | None = None
+    source_pdf_name: str | None = None
+    source_pdf_path: str | None = None
+    review_status: CrosswalkReviewStatus
+    reviewed_by: UUID | None = None
+    created_at: datetime
 
 
 class RevokeAccessRequest(APIModel):

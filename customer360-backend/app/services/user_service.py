@@ -36,10 +36,10 @@ def reset_failed_login(db: Session, user: User) -> None:
 def get_user_account_ids(db: Session, user_id: str | UUID, user_role: str) -> set[UUID]:
     """Retrieve allowed Account IDs within the user's account scope.
     
-    If role is ADMIN, all active accounts are in scope.
+    Admins and reviewers can access all active accounts.
     Otherwise, only accounts explicitly mapped in user_account_access are returned.
     """
-    if user_role == "ADMIN":
+    if user_role in {"ADMIN", "REVIEWER"}:
         all_accounts = db.query(Account.id).filter(Account.status == "ACTIVE").all()
         return {value if isinstance(value, UUID) else UUID(str(value)) for (value,) in all_accounts}
 

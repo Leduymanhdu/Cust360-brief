@@ -7,7 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.exc import SQLAlchemyError
 
 from app.database import init_db, ping_database
-from app.routers import accounts, admin, auth, briefings
+from app.routers import accounts, admin, auth, briefings, crosswalk
 
 API_PREFIX = "/api/v1"
 cors_origins = [
@@ -47,6 +47,7 @@ app = FastAPI(
         {"name": "Accounts", "description": "Scoped account search and identity matching."},
         {"name": "Briefings", "description": "Generate, retrieve, cite, and export briefings."},
         {"name": "Administration", "description": "Admin-only imports and access revocation."},
+        {"name": "Crosswalk", "description": "Create and review source-account mappings."},
         {"name": "System", "description": "Liveness and service metadata."},
     ],
 )
@@ -64,6 +65,7 @@ app.include_router(auth.router, prefix=API_PREFIX)
 app.include_router(accounts.router, prefix=API_PREFIX)
 app.include_router(briefings.router, prefix=API_PREFIX)
 app.include_router(admin.router, prefix=API_PREFIX)
+app.include_router(crosswalk.router, prefix=API_PREFIX)
 
 
 @app.get("/", tags=["System"], summary="API service information")
