@@ -51,7 +51,12 @@ class SecurityImportService:
                 "error": f"{name} unavailable: {type(exc).__name__}: {exc}",
             }
 
-    def import_file(self, filepath: str) -> dict:
+    def import_file(
+        self,
+        filepath: str,
+        *,
+        stop_on_gate1_failure: bool = False,
+    ) -> dict:
         path = Path(filepath)
         if not path.exists() or not path.is_file():
             result = self._base_result(str(path))
@@ -71,6 +76,18 @@ class SecurityImportService:
         else:
             gate1 = {"overall_result": "SKIP", "detail": "Gate 1 applies only to PDF files"}
         result["gates"]["gate1"] = gate1
+
+        if ext == ".pdf" and stop_on_gate1_failure and gate1["overall_result"] != "PASS":
+            result["gates"]["gate2"] = {
+                "overall_result": "NOT_RUN",
+                "detail": "Skipped because Gate 1 did not pass.",
+            }
+            result["gates"]["gate3"] = {
+                "overall_result": "NOT_RUN",
+                "detail": "Skipped because Gate 1 did not pass.",
+            }
+            result.update(self._aggregate_decision(result))
+            return self._save_result(result)
 
         gate2 = self._run_gate(
             "Gate 2",
