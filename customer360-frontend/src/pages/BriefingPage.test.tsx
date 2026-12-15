@@ -135,7 +135,7 @@ describe('BriefingPage flows', () => {
 
     await waitFor(() => {
       expect(
-        screen.getByText(/Bạn không có quyền truy cập tài khoản hoặc briefing này \(HTTP 403\)\./i),
+        screen.getByText(/Bạn không có quyền truy cập tài khoản này \(HTTP 403\)\./i),
       ).toBeInTheDocument();
     });
     expect(screen.getByRole('alert')).toBeInTheDocument();

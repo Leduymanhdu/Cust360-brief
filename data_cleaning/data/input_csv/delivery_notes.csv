@@ -1,0 +1,10 @@
+﻿account_id,source_file,source_page,doc_type,doc_number,issuer_legal_name,issuer_trading_name,issuer_tax_number,event_date,currency,extraction_date,access_level,counterparty_name,counterparty_tax,subtotal,tax_amount,total_amount,due_date,payment_terms,delivery_date,so_reference,delivery_address,total_qty,delivery_status
+DN-009,58_DN_2027_0043.pdf,1,DELIVERY_NOTE,DN-2027-0043,Ironwood Engineering,,642 037 259,09-03-27,USD,12-11-26,[Noi bo],Dispatch,814 259 471,,,,,,,,,,Delivered
+DN-007,56_DN_2027_0041.pdf,1,DELIVERY_NOTE,DN-2027-0041,Ironwood Engineering,,642 037 259,15-02-27,USD,12-11-26,[Noi bo],Dispatch,136 471 693,,,,,,,,,,Delivered
+DN-008,57_DN_2027_0042.pdf,1,DELIVERY_NOTE,DN-2027-0042,Ironwood Engineering,,642 037 259,09-02-27,USD,12-11-26,[Noi bo],Dispatch,925 360 582,,,,,,,,,,Delivered
+DN-006,38_DN_2026_0023.pdf,1,DELIVERY_NOTE,DN-2026-0023,Redwood Distribution Inc.,,643 517 396,08-12-26,USD,12-11-26,[Noi bo],Dispatch,698 654 231,,,,,,,,"25 Campus Road, Eastbank",54,Delivered
+DN-004,36_DN_2026_0021.pdf,1,DELIVERY_NOTE,DN-2026-0021,Redwood Distribution Inc.,,643 517 396,21-11-26,USD,12-11-26,[Noi bo],Dispatch,876 432 019,,,,,,,,"82 Foundry Lane, Greenfield",30,Delivered
+DN-003,18_DN_2026_0003.pdf,1,DELIVERY_NOTE,DN-2026-0003,Northstar Office Ltd.,,200 315 842,24-10-26,USD,12-11-26,[Noi bo],"Delivery address: 76 Garden Avenue, Westport",420 631 752,,,,,,26-10-26,SO-2026-0013,"76 Garden Avenue, Westport",35,Delivered
+DN-002,17_DN_2026_0002.pdf,1,DELIVERY_NOTE,DN-2026-0002,Harbor Supply Co.,,100 234 567,21-10-26,USD,12-11-26,[Noi bo],"Delivery address: 5 Industrial Way, Lakeside",530 742 861,,,,,,23-10-26,SO-2026-0008,"5 Industrial Way, Lakeside",33,Delivered
+DN-005,37_DN_2026_0022.pdf,1,DELIVERY_NOTE,DN-2026-0022,Redwood Distribution Inc.,,643 517 396,23-09-26,USD,12-11-26,[Noi bo],Dispatch,470 876 453,,,,,,,,"7 Orchard Close, Brookhaven",64,Delivered
+DN-001,16_DN_2026_0001.pdf,1,DELIVERY_NOTE,DN-2026-0001,Northstar Office Ltd.,,200 315 842,16-09-26,USD,12-11-26,[Noi bo],"Delivery address: 76 Garden Avenue, Westport",420 631 752,,,,,,18-09-26,SO-2026-0015,"76 Garden Avenue, Westport",32,Delivered

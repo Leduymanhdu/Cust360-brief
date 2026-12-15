@@ -35,6 +35,14 @@ export interface EvidencePanelProps {
   onRetry?: () => void;
 }
 
+function formatSourceDate(value: string): string {
+  try {
+    return new Intl.DateTimeFormat('vi-VN', { dateStyle: 'medium' }).format(new Date(value));
+  } catch {
+    return value;
+  }
+}
+
 /**
  * Panel nguồn bằng chứng (Evidence source panel).
  * Mở bằng Drawer trượt từ phải — hoạt động bằng thao tác chọn (click/bàn phím),
@@ -97,17 +105,19 @@ export function EvidencePanel({
               <dd>{SOURCE_TYPE_LABEL[citation.source_type]}</dd>
             </div>
             <div className={styles.fact}>
-              <dt>{citation.source_type === 'PDF' ? 'Tên file' : 'Nguồn hệ thống'}</dt>
-              <dd>{citation.source_name}</dd>
+              <dt>{citation.source_type === 'PDF' ? 'Tên file' : 'Tên bản ghi'}</dt>
+              <dd>{citation.source_name || citation.source_id || 'Không có dữ liệu'}</dd>
             </div>
             <div className={styles.fact}>
-              <dt>{citation.source_type === 'PDF' ? 'Trang' : 'Mã nguồn'}</dt>
+              <dt>{citation.source_type === 'PDF' ? 'Trang' : 'Ngày'}</dt>
               <dd>
                 {citation.source_type === 'PDF'
                   ? citation.page_number != null
                     ? `Trang ${citation.page_number}`
                     : 'Không xác định'
-                  : citation.source_id}
+                  : citation.source_date
+                    ? formatSourceDate(citation.source_date)
+                    : 'Không xác định'}
               </dd>
             </div>
             <div className={styles.fact}>

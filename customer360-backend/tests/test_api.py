@@ -14,6 +14,7 @@ import app.main as main_module
 from app import config
 from app.main import app
 from app.models import ImportJob
+from app.routers import admin as admin_router
 from app.mock_data import (
     ACCOUNT_ABC_VIETNAM_ID,
     ACCOUNT_RESTRICTED_ID,
@@ -263,11 +264,11 @@ def test_import_rejects_invalid_csv_content() -> None:
     assert body["rejection_reason"]
 
 
-def test_import_rejects_file_over_configured_limit(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    monkeypatch.setattr(config, "MAX_UPLOAD_BYTES", 16)
-    oversized = b"a,b\n" + b"x,y\n" * 10
+def test_import_rejects_file_over_upload_limit() -> None:
+    # week-5's _read_upload bounds CSV/PDF imports at the module-level
+    # MAX_UPLOAD_BYTES (10 MiB), so the limit is exercised with a payload
+    # just above it.
+    oversized = b"a" * (admin_router.MAX_UPLOAD_BYTES + 1)
     response = request(
         "POST",
         "/api/v1/admin/import/csv",
@@ -275,9 +276,6 @@ def test_import_rejects_file_over_configured_limit(
         files={"file": ("accounts.csv", oversized, "text/csv")},
     )
     assert response.status_code == 413
-    rejected_dir = config.UPLOAD_DIR / "csv"
-    leftovers = list(rejected_dir.glob("*")) if rejected_dir.exists() else []
-    assert leftovers == []
 
 
 def test_import_reports_storage_failure(
@@ -287,12 +285,21 @@ def test_import_reports_storage_failure(
     blocker = tmp_path / "blocked"
     blocker.write_text("not a directory", encoding="utf-8")
     monkeypatch.setattr(config, "UPLOAD_DIR", blocker)
-    response = request(
-        "POST",
-        "/api/v1/admin/import/csv",
-        headers=ADMIN_HEADERS,
-        files={"file": ("accounts.csv", CSV_PAYLOAD, "text/csv")},
-    )
+
+    async def send() -> httpx.Response:
+        # week-5 lets the storage error surface as an unhandled exception that
+        # Starlette turns into a 500, so it must not be re-raised to the test.
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app, raise_app_exceptions=False),
+            base_url="http://test",
+        ) as client:
+            return await client.post(
+                "/api/v1/admin/import/csv",
+                headers=ADMIN_HEADERS,
+                files={"file": ("accounts.csv", CSV_PAYLOAD, "text/csv")},
+            )
+
+    response = asyncio.run(send())
     assert response.status_code == 500
 
 

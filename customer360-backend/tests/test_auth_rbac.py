@@ -157,6 +157,15 @@ def test_role_based_access_control_admin_only_endpoint():
     assert resp.status_code == 403
     assert "Administrator role required" in resp.json()["detail"]
 
+    preview_resp = request(
+        "POST",
+        "/api/v1/admin/crosswalk/pdf/preview",
+        headers=sales_headers,
+        files={"file": ("account.pdf", b"%PDF-test", "application/pdf")},
+    )
+    assert preview_resp.status_code == 403
+    assert "Administrator role required" in preview_resp.json()["detail"]
+
 
 def test_admin_accesses_admin_endpoint_successfully():
     """ADMIN role user accessing ADMIN endpoint receives 200."""

@@ -44,7 +44,10 @@ async function request<T>(
     : await response.text();
 
   if (!response.ok) {
-    const detail = extractDetail(payload);
+    const detail =
+      typeof payload === 'object' && payload !== null && 'detail' in payload
+        ? String((payload as { detail: unknown }).detail)
+        : `Yêu cầu thất bại (HTTP ${response.status}).`;
     if (response.status === 401) {
       sessionStorage.removeItem(TOKEN_KEY);
       sessionStorage.removeItem(USER_KEY);
@@ -55,44 +58,11 @@ async function request<T>(
   return payload as T;
 }
 
-/**
- * Trích xuất thông báo lỗi đọc được từ payload lỗi của API.
- * FastAPI trả `detail` dạng chuỗi cho lỗi thông thường,
- * hoặc dạng mảng object cho lỗi validation (422).
- */
-function extractDetail(payload: unknown): string {
-  if (typeof payload === 'object' && payload !== null && 'detail' in payload) {
-    const detail = (payload as { detail: unknown }).detail;
-    if (Array.isArray(detail)) {
-      return detail
-        .map((item) => {
-          if (typeof item === 'object' && item !== null && 'msg' in item) {
-            const msg = String((item as { msg: unknown }).msg);
-            const loc = (item as { loc?: unknown[] }).loc;
-            const field = Array.isArray(loc) && loc.length > 0 ? loc[loc.length - 1] : '';
-            return field ? `${String(field)}: ${msg}` : msg;
-          }
-          return String(item);
-        })
-        .join('; ');
-    }
-    return String(detail);
-  }
-  return 'Yêu cầu thất bại.';
-}
-
 export const apiClient = {
   login(email: string, password: string) {
     return request<LoginResponse>('/auth/login', undefined, {
       method: 'POST',
       body: JSON.stringify({ email: email.trim(), password }),
-    });
-  },
-
-  register(fullName: string, email: string, password: string) {
-    return request<LoginResponse>('/auth/register', undefined, {
-      method: 'POST',
-      body: JSON.stringify({ full_name: fullName.trim(), email: email.trim(), password }),
     });
   },
 
@@ -157,7 +127,10 @@ export const apiClient = {
       const payload: unknown = contentType.includes('application/json')
         ? await response.json()
         : await response.text();
-      const detail = extractDetail(payload);
+      const detail =
+        typeof payload === 'object' && payload !== null && 'detail' in payload
+          ? String((payload as { detail: unknown }).detail)
+          : `Xuất PDF thất bại (HTTP ${response.status}).`;
       if (response.status === 401) {
         sessionStorage.removeItem(TOKEN_KEY);
         sessionStorage.removeItem(USER_KEY);

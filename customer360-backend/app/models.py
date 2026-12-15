@@ -3,8 +3,22 @@
 import uuid
 from datetime import date, datetime, timezone
 
-from sqlalchemy import BigInteger, Boolean, CHAR, Date, DateTime, ForeignKey, Integer, Numeric, String, Text, Uuid
-from sqlalchemy.dialects.postgresql import INET, JSONB
+from sqlalchemy import (
+    BigInteger,
+    Boolean,
+    CHAR,
+    CheckConstraint,
+    Date,
+    DateTime,
+    ForeignKey,
+    Integer,
+    Numeric,
+    String,
+    Text,
+    UniqueConstraint,
+    Uuid,
+)
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
@@ -36,6 +50,14 @@ class User(Base):
         back_populates="user",
         cascade="all, delete-orphan",
     )
+    mapped_crosswalks: Mapped[list["Crosswalk"]] = relationship(
+        back_populates="mapped_by_user",
+        foreign_keys="Crosswalk.mapped_by",
+    )
+    reviewed_crosswalks: Mapped[list["Crosswalk"]] = relationship(
+        back_populates="reviewed_by_user",
+        foreign_keys="Crosswalk.reviewed_by",
+    )
 
 
 class Account(Base):
@@ -55,6 +77,7 @@ class Account(Base):
 
     sites: Mapped[list["Site"]] = relationship(back_populates="account")
     user_accesses: Mapped[list["UserAccountAccess"]] = relationship(back_populates="account")
+    crosswalk_mappings: Mapped[list["Crosswalk"]] = relationship(back_populates="account")
 
 
 class Site(Base):
@@ -88,6 +111,47 @@ class UserAccountAccess(Base):
 
     user: Mapped[User] = relationship(back_populates="account_accesses")
     account: Mapped[Account] = relationship(back_populates="user_accesses")
+
+
+class Crosswalk(Base):
+    """Source identity mapping with provenance and review metadata."""
+
+    __tablename__ = "crosswalk"
+    __table_args__ = (
+        UniqueConstraint("source_system", "source_account_id", name="uq_crosswalk_source"),
+        CheckConstraint(
+            "review_status IN ('PENDING', 'APPROVED', 'REJECTED')",
+            name="ck_crosswalk_review_status",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    source_system: Mapped[str] = mapped_column(String(100), nullable=False)
+    source_account_id: Mapped[str] = mapped_column(String(255), nullable=False)
+    source_account_name: Mapped[str | None] = mapped_column(String(500))
+    account_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("accounts.id", ondelete="RESTRICT"), nullable=False
+    )
+    mapped_by: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT")
+    )
+    source_pdf_name: Mapped[str | None] = mapped_column(String(500))
+    source_pdf_path: Mapped[str | None] = mapped_column(String(1000))
+    review_status: Mapped[str] = mapped_column(String(30), default="PENDING", nullable=False)
+    reviewed_by: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL")
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, nullable=False)
+
+    account: Mapped["Account"] = relationship(back_populates="crosswalk_mappings")
+    mapped_by_user: Mapped["User | None"] = relationship(
+        back_populates="mapped_crosswalks",
+        foreign_keys=[mapped_by],
+    )
+    reviewed_by_user: Mapped["User | None"] = relationship(
+        back_populates="reviewed_crosswalks",
+        foreign_keys=[reviewed_by],
+    )
 
 
 class ImportJob(Base):
@@ -179,21 +243,4 @@ class Citation(Base):
     commercial_record_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), ForeignKey("commercial_records.id"))
     source_excerpt: Mapped[str | None] = mapped_column(Text)
     validation_status: Mapped[str] = mapped_column(String(30), default="PENDING", nullable=False)
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, nullable=False)
-
-
-class AuditLog(Base):
-    """Persisted security and administrative audit event."""
-
-    __tablename__ = "audit_logs"
-
-    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    user_id: Mapped[uuid.UUID | None] = mapped_column(
-        Uuid(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL")
-    )
-    action: Mapped[str] = mapped_column(String(100), nullable=False)
-    resource_type: Mapped[str | None] = mapped_column(String(50))
-    resource_id: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True))
-    ip_address: Mapped[str | None] = mapped_column(INET())
-    event_metadata: Mapped[dict] = mapped_column("metadata", JSONB, default=dict, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, nullable=False)
