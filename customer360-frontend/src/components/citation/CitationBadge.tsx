@@ -5,7 +5,7 @@ import React, {
   useCallback,
   useId,
 } from 'react';
-import type { Citation } from '../../types/briefing';
+import type { ApiCitation } from '../../types/api';
 import styles from './CitationBadge.module.css';
 
 const PDFIcon = () => (
@@ -49,7 +49,7 @@ const CSVIcon = () => (
 
 interface CitationBadgeProps {
   citationNumber: number;
-  citation?: Citation;
+  citation?: ApiCitation;
   isLoading?: boolean;
   /** Khi được truyền, badge trở thành nút mở panel nguồn (không dựa vào hover). */
   onSelect?: (citationNumber: number) => void;

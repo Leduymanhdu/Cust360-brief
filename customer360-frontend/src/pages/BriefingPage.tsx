@@ -26,6 +26,18 @@ const STATUS_LABEL: Record<ApiBriefing['status'], string> = {
   BLOCKED: 'Bị chặn',
 };
 
+const SOURCE_TYPE_LABEL: Record<ApiCitation['source_type'], string> = {
+  PDF: 'Tài liệu PDF',
+  COMMERCIAL: 'Dữ liệu thương mại',
+};
+
+const VALIDATION_LABEL: Record<ApiCitation['validation_status'], string> = {
+  VALID: 'Đã xác minh',
+  PENDING: 'Chờ kiểm chứng',
+  INVALID: 'Không hợp lệ',
+  REJECTED: 'Bị từ chối',
+};
+
 const PENDING_STATUS: Record<
   Exclude<ApiBriefing['status'], 'COMPLETED'>,
   { title: string; message: string; variant: 'info' | 'warning' | 'error' }
@@ -76,6 +88,7 @@ export default function BriefingPage({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [forbidden, setForbidden] = useState(false);
+  const [notFound, setNotFound] = useState(false);
   const [citationError, setCitationError] = useState('');
   const [reloadKey, setReloadKey] = useState(0);
 
@@ -131,6 +144,7 @@ export default function BriefingPage({
       setLoading(true);
       setError('');
       setForbidden(false);
+      setNotFound(false);
       setCitationError('');
       setCitationsLoading(false);
 
@@ -161,7 +175,10 @@ export default function BriefingPage({
         if (!active) return;
         if (reason instanceof ApiError && reason.status === 403) {
           setForbidden(true);
-          setError('Bạn không có quyền truy cập tài khoản này (HTTP 403).');
+          setError('Bạn không có quyền truy cập tài khoản hoặc briefing này (HTTP 403).');
+        } else if (reason instanceof ApiError && reason.status === 404) {
+          setNotFound(true);
+          setError('Không tìm thấy tài khoản hoặc briefing tương ứng (HTTP 404).');
         } else {
           setError(reason instanceof Error ? reason.message : 'Không tải được briefing.');
         }
@@ -244,7 +261,7 @@ export default function BriefingPage({
 
       {!loading && error && (
         <section className="card briefing-status-card">
-          <Alert variant={forbidden ? 'warning' : 'error'} title={forbidden ? 'Không có quyền truy cập' : 'Không tải được briefing'}>
+          <Alert variant={forbidden ? 'warning' : notFound ? 'info' : 'error'} title={forbidden ? 'Không có quyền truy cập' : notFound ? 'Không tìm thấy' : 'Không tải được briefing'}>
             {error}
           </Alert>
           <div className="briefing-status-actions">
@@ -279,14 +296,6 @@ export default function BriefingPage({
                     </div>
                     <div><dt>Phạm vi</dt><dd>{briefing.site_id ? 'Theo địa điểm' : 'Toàn tài khoản'}</dd></div>
                   </dl>
-                  {account?.sites?.length ? (
-                    <div className="briefing-sites">
-                      <strong>Địa điểm ({account.sites.length})</strong>
-                      {account.sites.map((site) => (
-                        <span key={site.id}>{site.site_name}{site.address ? ` · ${site.address}` : ''}</span>
-                      ))}
-                    </div>
-                  ) : null}
                 </div>
                 <div>
                   <p className="section-eyebrow">SIÊU DỮ LIỆU BRIEFING</p>
@@ -356,10 +365,12 @@ export default function BriefingPage({
                         <strong>{citation.claim_text}</strong>
                         <p>{citation.source_excerpt || 'Không có đoạn trích nguồn.'}</p>
                         <small>
-                          {citation.source_type}
-                          {citation.page_number ? ` · Trang ${citation.page_number}` : ''}
-                          {citation.source_date ? ` · ${citation.source_date}` : ''}
-                          {' · '}{citation.validation_status}
+                          {SOURCE_TYPE_LABEL[citation.source_type]}
+                          {' · '}{citation.source_name}
+                          {citation.source_type === 'PDF' && citation.page_number != null
+                            ? ` · Trang ${citation.page_number}`
+                            : ''}
+                          {' · '}{VALIDATION_LABEL[citation.validation_status]}
                         </small>
                         <p>
                           <button

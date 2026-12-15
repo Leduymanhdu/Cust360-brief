@@ -15,12 +15,6 @@ export interface LoginResponse {
   user: ApiUser;
 }
 
-export interface ApiSite {
-  id: string;
-  site_name: string;
-  address: string | null;
-}
-
 export interface ApiAccount {
   id: string;
   legal_name: string;
@@ -28,8 +22,6 @@ export interface ApiAccount {
   industry: string | null;
   status: AccountStatus;
   match_status: 'EXACT' | 'AMBIGUOUS' | 'SINGLE';
-  website?: string | null;
-  sites?: ApiSite[];
 }
 
 export interface AccountSearchResponse {
@@ -65,14 +57,13 @@ export interface ApiBriefing {
 /**
  * Nguồn bằng chứng (Evidence) đi kèm một trích dẫn [n] trong briefing.
  *
- * Evidence API cần trả về đủ các trường sau để panel nguồn hiển thị trọn vẹn:
+ * Trùng khớp với schema `CitationItem` của backend (GET /briefings/{id}/citations):
  * - citation_number: số hiệu trích dẫn, khớp với [n] trong nội dung briefing.
  * - claim_text: câu khẳng định mà nguồn này dùng để chống lưng.
- * - source_type: loại nguồn — "PDF" (tài liệu tải lên) hoặc "COMMERCIAL" (bản ghi thương mại/hệ thống).
- * - source_name: tên file với nguồn PDF, tên record/hệ thống với nguồn thương mại. Bắt buộc có.
- * - source_id: định danh nguồn, dùng làm fallback khi thiếu source_name.
+ * - source_type: "PDF" (tài liệu tải lên) hoặc "COMMERCIAL" (bản ghi thương mại/hệ thống).
+ * - source_id: định danh nguồn (UUID của PdfText hoặc CommercialRecord).
+ * - source_name: tên file (PDF) hoặc tên hệ thống nguồn (COMMERCIAL). Backend trả về.
  * - page_number: số trang với nguồn PDF; null với nguồn thương mại.
- * - source_date: ngày của bản ghi với nguồn thương mại; null với nguồn PDF.
  * - source_excerpt: đoạn trích nguyên văn để người dùng đối chiếu.
  * - validation_status: PENDING | VALID | INVALID | REJECTED.
  */
@@ -81,11 +72,10 @@ export interface ApiCitation {
   claim_text: string;
   source_type: 'PDF' | 'COMMERCIAL';
   source_id: string;
+  source_name: string;
   page_number: number | null;
   source_excerpt: string | null;
   validation_status: 'PENDING' | 'VALID' | 'INVALID' | 'REJECTED';
-  source_name?: string;
-  source_date?: string | null;
 }
 
 export interface CitationsResponse {

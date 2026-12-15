@@ -2,7 +2,23 @@
 Security and validation helper utilities.
 """
 import re
+from ipaddress import ip_address as _parse_ip
 from typing import Tuple, Optional
+
+
+def normalize_client_ip(host: Optional[str]) -> Optional[str]:
+    """Return a valid IP string, or None when the host is not an IP address.
+
+    ``audit_logs.ip_address`` is an ``INET`` column, so ASGI transports that
+    report a non-IP client host (e.g. ``"testclient"``) must be stored as NULL
+    instead of raising a database error.
+    """
+    if not host:
+        return None
+    try:
+        return str(_parse_ip(host))
+    except ValueError:
+        return None
 
 
 def validate_login_input(username_or_email: Optional[str], password: Optional[str]) -> Tuple[bool, Optional[str]]:

@@ -142,34 +142,7 @@ export function AccountSearchPage({
                         {account.industry || "Chưa có dữ liệu"}
                       </dd>
                     </div>
-                    {account.website ? (
-                      <div className={`${styles.fact} ${styles.factFull}`}>
-                        <dt>Trang web</dt>
-                        <dd>
-                          <a
-                            className={styles.websiteLink}
-                            href={account.website}
-                            target="_blank"
-                            rel="noreferrer"
-                          >
-                            {account.website}
-                          </a>
-                        </dd>
-                      </div>
-                    ) : null}
                   </dl>
-
-                  {account.sites?.length ? (
-                    <div className={styles.sites}>
-                      <strong>Địa điểm</strong>
-                      {account.sites.map((site) => (
-                        <span key={site.id}>
-                          {site.site_name}
-                          {site.address ? ` · ${site.address}` : ""}
-                        </span>
-                      ))}
-                    </div>
-                  ) : null}
 
                   <div className={styles.cardAction}>
                     <Button

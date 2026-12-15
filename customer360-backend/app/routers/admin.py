@@ -23,6 +23,7 @@ from app.schemas import (
 )
 from app.security import require_admin
 from app.services.security_import_service import SecurityImportService
+from app.utils.security import normalize_client_ip
 
 router = APIRouter(prefix="/admin", tags=["Administration"])
 CSV_CONTENT_TYPES = {
@@ -77,7 +78,13 @@ async def _run_import_pipeline(
     """Run all gates, retain accepted/quarantined input, and persist the outcome."""
     job_id = uuid4()
     staging_root = config.UPLOAD_DIR / "staging"
-    staging_root.mkdir(parents=True, exist_ok=True)
+    try:
+        staging_root.mkdir(parents=True, exist_ok=True)
+    except OSError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Stored file could not be written.",
+        ) from exc
 
     with tempfile.TemporaryDirectory(prefix=f"{job_id}-", dir=staging_root) as temp_name:
         temp_dir = Path(temp_name)
@@ -251,7 +258,7 @@ async def import_csv(
         suffix=".csv",
         admin=admin,
         db=db,
-        client_ip=request.client.host if request.client else None,
+        client_ip=normalize_client_ip(request.client.host if request.client else None),
     )
 
 
@@ -285,7 +292,7 @@ async def import_pdf(
         suffix=".pdf",
         admin=admin,
         db=db,
-        client_ip=request.client.host if request.client else None,
+        client_ip=normalize_client_ip(request.client.host if request.client else None),
     )
 
 
@@ -333,7 +340,7 @@ def revoke_access(
             action="REVOKE_ACCOUNT_ACCESS",
             resource_type="USER_ACCOUNT_ACCESS",
             resource_id=user_id,
-            ip_address=request.client.host if request.client else None,
+            ip_address=normalize_client_ip(request.client.host if request.client else None),
             event_metadata={
                 "target_user_id": str(user_id),
                 "account_id": str(payload.account_id),

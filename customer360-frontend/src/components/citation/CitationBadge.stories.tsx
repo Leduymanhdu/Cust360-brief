@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react';
 import { CitationBadge } from './CitationBadge';
-import type { Citation } from '../../types/briefing';
+import type { ApiCitation } from '../../types/api';
 
 const meta: Meta<typeof CitationBadge> = {
   title: 'Briefing/CitationBadge',
@@ -21,12 +21,11 @@ const meta: Meta<typeof CitationBadge> = {
 export default meta;
 type Story = StoryObj<typeof CitationBadge>;
 
-const pdfCitation: Citation = {
-  id: 'cit-001',
-  briefing_id: 'brief-abc',
+const pdfCitation: ApiCitation = {
   citation_number: 1,
   claim_text: 'Doanh thu Q3/2024 đạt 15.2 tỷ VND, tăng 23% so với cùng kỳ năm ngoái.',
   source_type: 'PDF',
+  source_id: 'pdf-text-001',
   source_name: 'BaoCaoTaiChinh_Q3_2024.pdf',
   page_number: 12,
   source_excerpt:
@@ -34,26 +33,25 @@ const pdfCitation: Citation = {
   validation_status: 'VALID',
 };
 
-const commercialCitation: Citation = {
-  id: 'cit-002',
-  briefing_id: 'brief-abc',
+const commercialCitation: ApiCitation = {
   citation_number: 2,
   claim_text: 'Khách hàng có 3 đơn hàng đang xử lý với tổng giá trị 850 triệu VND.',
   source_type: 'COMMERCIAL',
+  source_id: 'commercial-record-002',
   source_name: 'SAP ERP',
-  page_number: undefined,
-  source_excerpt: undefined,
+  page_number: null,
+  source_excerpt: null,
   validation_status: 'PENDING',
 };
 
-const invalidCitation: Citation = {
-  id: 'cit-003',
-  briefing_id: 'brief-abc',
+const invalidCitation: ApiCitation = {
   citation_number: 3,
   claim_text: 'Số lượng nhân viên công ty là 1,200 người.',
   source_type: 'PDF',
+  source_id: 'pdf-text-003',
   source_name: 'HoSoCongTy_2023.pdf',
   page_number: 5,
+  source_excerpt: null,
   validation_status: 'INVALID',
 };
 
