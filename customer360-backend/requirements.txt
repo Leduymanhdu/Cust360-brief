@@ -5,6 +5,7 @@ python-multipart>=0.0.9
 sqlalchemy>=2.0,<2.2
 alembic>=1.13,<2.0
 psycopg[binary]>=3.2,<4.0
+Structure
 bcrypt>=4.0.0
 pyjwt>=2.8.0
 argon2-cffi>=23.0.0
@@ -12,3 +13,7 @@ python-dotenv>=1.0,<2.0
 pytest>=8.0,<9.0
 httpx>=0.27,<1.0
 PyMuPDF>=1.24.0
+
+python-dotenv>=1.0,<2.0
+pytest>=8.0,<9.0
+httpx>=0.27,<1.0
