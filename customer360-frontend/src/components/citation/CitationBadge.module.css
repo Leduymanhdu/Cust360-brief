@@ -52,6 +52,10 @@
   cursor: default;
 }
 
+button.badgeUnknown {
+  cursor: pointer;
+}
+
 .badgeSkeleton {
   display: inline-block;
   font-size: 0.65rem;
@@ -170,8 +174,11 @@
 }
 
 .sourceName {
+  display: flex;
+  align-items: center;
+  gap: 6px;
   font-size: 0.72rem;
-  color: #5f6368;
+  color: var(--color-text-muted);
   margin-top: 6px;
   white-space: nowrap;
   overflow: hidden;
@@ -200,47 +207,4 @@
 .validation_rejected {
   background: #fef7e0;
   color: #b05a00;
-}
-
-@media (prefers-color-scheme: dark) {
-  .badge {
-    background-color: #1e3a5f;
-    color: #8ab4f8;
-    border-color: #2d4f7c;
-  }
-  .badge:hover {
-    background-color: #2d4f7c;
-  }
-  .badgePinned {
-    background-color: #8ab4f8;
-    color: #1e3a5f;
-  }
-  .tooltip {
-    background: #2d2d2d;
-    border-color: #3c3c3c;
-    color: #e8eaed;
-  }
-  .claimText {
-    color: #e8eaed;
-  }
-  .sourceBadge {
-    background-color: #1e3a5f;
-    color: #8ab4f8;
-  }
-  .excerpt {
-    background: #3c3c3c;
-    border-color: #555;
-    color: #bdc1c6;
-  }
-  .sourceName {
-    color: #9aa0a6;
-  }
-  .arrowTop {
-    filter: drop-shadow(0 1px 0 #3c3c3c);
-    border-top-color: #2d2d2d;
-  }
-  .arrowBottom {
-    filter: drop-shadow(0 -1px 0 #3c3c3c);
-    border-bottom-color: #2d2d2d;
-  }
 }
