@@ -1,8 +1,23 @@
+# ---- Python ----
 __pycache__/
 *.py[cod]
 .pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
 .venv/
-.env
+venv/
 .coverage
 htmlcov/
+build/
+
+# ---- Biến môi trường ----
+.env
+.env.*
+!.env.example
+
+# ---- Dữ liệu runtime (tệp tải lên, tệp sinh tự động) ----
 var/
+
+# ---- Log ----
+*.log

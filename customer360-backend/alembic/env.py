@@ -1,4 +1,4 @@
-"""Alembic environment driven by the application's environment variables."""
+﻿"""Alembic environment driven by the application's environment variables."""
 
 from logging.config import fileConfig
 
@@ -12,9 +12,10 @@ config = context.config
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
-# Schema changes are declared with explicit operations, so autogenerate has no
-# metadata to compare against yet. Point this at the ORM metadata once the
-# domain models replace the current in-memory mock data.
+# The ORM currently describes only the authentication/account-scope tables,
+# not every domain table in the initial schema. Keep metadata unset so
+# autogenerate cannot propose dropping tables it does not know about. Schema
+# changes remain explicit, reviewed Alembic revisions.
 target_metadata = None
 
 

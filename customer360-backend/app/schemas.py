@@ -3,10 +3,10 @@
 from datetime import date, datetime
 from decimal import Decimal
 from enum import Enum
-from typing import Literal
+from typing import Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 
 class APIModel(BaseModel):
@@ -25,6 +25,13 @@ class UserRole(str, Enum):
     ADMIN = "ADMIN"
     SALES = "SALES"
     SERVICE = "SERVICE"
+    REVIEWER = "REVIEWER"
+
+
+class CrosswalkReviewStatus(str, Enum):
+    PENDING = "PENDING"
+    APPROVED = "APPROVED"
+    REJECTED = "REJECTED"
 
 
 class UserSummary(APIModel):
@@ -40,10 +47,36 @@ class LoginRequest(APIModel):
 
 
 class LoginResponse(APIModel):
-    access_token: str = Field(description="Bearer access token; mock token in this integration build.")
+    access_token: str = Field(description="Signed JWT bearer access token.")
     token_type: Literal["Bearer"] = "Bearer"
     expires_in: int = Field(default=900, description="Access-token lifetime in seconds.")
     user: UserSummary
+
+
+class RegisterRequest(APIModel):
+    email: EmailStr = Field(examples=["new.user@songnhat.com.vn"])
+    password: str = Field(
+        min_length=8,
+        max_length=128,
+        description="At least 8 characters, containing both letters and digits.",
+        examples=["SecurePass123!"],
+    )
+    full_name: str = Field(min_length=1, max_length=255, examples=["Nguyen Van B"])
+
+    @field_validator("full_name")
+    @classmethod
+    def _clean_full_name(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("full_name must not be blank")
+        return cleaned
+
+    @field_validator("password")
+    @classmethod
+    def _check_password_strength(cls, value: str) -> str:
+        if not any(char.isalpha() for char in value) or not any(char.isdigit() for char in value):
+            raise ValueError("password must contain at least one letter and one digit")
+        return value
 
 
 class AccountSummary(APIModel):
@@ -72,7 +105,7 @@ class BriefingGenerationRequest(APIModel):
 
 class BriefingAcceptedResponse(APIModel):
     briefing_id: UUID
-    status: Literal["GENERATING"] = "GENERATING"
+    status: Literal["GENERATING", "COMPLETED"] = "COMPLETED"
     message: str = "Briefing generation started"
 
 
@@ -114,6 +147,9 @@ class CitationItem(APIModel):
     claim_text: str
     source_type: Literal["PDF", "COMMERCIAL"]
     source_id: UUID
+    source_name: str = Field(
+        description="File name for PDF sources, source system name for commercial records."
+    )
     page_number: int | None = None
     source_excerpt: str | None = None
     validation_status: Literal["PENDING", "VALID", "INVALID", "REJECTED"]
@@ -149,15 +185,55 @@ class ImportedFileMetadata(APIModel):
 
 class ImportJobResponse(APIModel):
     job_id: UUID
-    status: ImportJobStatus
-    file: ImportedFileMetadata
-    records_received: int = Field(default=0, ge=0)
-    warnings: list[str] = Field(default_factory=list)
-    error: str | None = Field(default=None, description="Failure reason when status is FAILED.")
+    status: Literal["PROCESSING", "FAILED"]
+    decision: Literal["ACCEPT", "REJECT"]
+    import_status: str
+    records_received: int = Field(ge=0)
+    security_results: dict[str, dict[str, Any]]
+    rejection_reason: str | None = None
     message: str
+
+
+class CrosswalkPdfPreviewResponse(APIModel):
+    file_name: str
+    status: Literal[
+        "READY_FOR_REVIEW",
+        "REJECTED",
+        "NEEDS_OCR",
+        "EXTRACTION_FAILED",
+    ]
+    security_results: dict[str, dict[str, Any]]
+    suggested_source_account_id: str | None = None
+    suggested_source_account_name: str | None = None
+    preview_text: str | None = None
+    rejection_reason: str | None = None
+
+
+class CrosswalkCreateRequest(APIModel):
+    source_system: str = Field(min_length=1, max_length=100)
+    source_account_id: str = Field(min_length=1, max_length=255)
+    source_account_name: str | None = Field(default=None, max_length=500)
+    account_id: UUID
+    source_pdf_name: str | None = Field(default=None, max_length=500)
+    source_pdf_path: str | None = Field(default=None, max_length=1000)
+
+
+class CrosswalkReviewRequest(APIModel):
+    review_status: Literal["APPROVED", "REJECTED"]
+
+
+class CrosswalkResponse(APIModel):
+    id: UUID
+    source_system: str
+    source_account_id: str
+    source_account_name: str | None = None
+    account_id: UUID
+    mapped_by: UUID | None = None
+    source_pdf_name: str | None = None
+    source_pdf_path: str | None = None
+    review_status: CrosswalkReviewStatus
+    reviewed_by: UUID | None = None
     created_at: datetime
-    updated_at: datetime
-    completed_at: datetime | None = None
 
 
 class RevokeAccessRequest(APIModel):

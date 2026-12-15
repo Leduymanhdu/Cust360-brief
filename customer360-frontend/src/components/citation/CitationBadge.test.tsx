@@ -1,29 +1,28 @@
-import React from 'react';
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { CitationBadge } from './CitationBadge';
-import type { Citation } from '../../types/briefing';
+import type { ApiCitation } from '../../types/api';
 
-const mockPdfCitation: Citation = {
-  id: 'cit-001',
-  briefing_id: 'brief-abc',
+const mockPdfCitation: ApiCitation = {
   citation_number: 1,
   claim_text: 'Doanh thu Q3 đạt 15.2 tỷ VND',
   source_type: 'PDF',
+  source_id: 'pdf-text-001',
   source_name: 'BaoCao_Q3.pdf',
   page_number: 12,
   source_excerpt: 'Tổng doanh thu trong quý III...',
   validation_status: 'VALID',
 };
 
-const mockCommercialCitation: Citation = {
-  id: 'cit-002',
-  briefing_id: 'brief-abc',
+const mockCommercialCitation: ApiCitation = {
   citation_number: 2,
   claim_text: 'Có 3 đơn hàng đang xử lý',
   source_type: 'COMMERCIAL',
+  source_id: 'commercial-record-002',
   source_name: 'SAP ERP',
+  page_number: null,
+  source_excerpt: null,
   validation_status: 'PENDING',
 };
 
@@ -76,7 +75,7 @@ describe('CitationBadge', () => {
       fireEvent.mouseEnter(screen.getByRole('button'));
 
       await waitFor(() => {
-        expect(screen.getByText(/PDF/i)).toBeDefined();
+        expect(screen.getByText('PDF', { exact: true })).toBeDefined();
         expect(screen.getByText(/Trang 12/i)).toBeDefined();
       });
     });

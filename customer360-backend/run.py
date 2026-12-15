@@ -1,21 +1,14 @@
-"""
-Run script for Customer 360 Backend API server.
-"""
-import sys
+"""Run the FastAPI development server with ``python run.py``."""
+
 import os
 
-# Ensure the backend directory is in python path
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import uvicorn
 
-from app import create_app
-
-app = create_app()
 
 if __name__ == "__main__":
-    port = int(os.environ.get("PORT", 5000))
-    print(f"=================================================")
-    print(f" Customer 360 Backend API Server")
-    print(f" Running at: http://127.0.0.1:{port}")
-    print(f" Health check: http://127.0.0.1:{port}/api/health")
-    print(f"=================================================")
-    app.run(host="0.0.0.0", port=port, debug=False)
+    uvicorn.run(
+        "app.main:app",
+        host=os.getenv("HOST", "127.0.0.1"),
+        port=int(os.getenv("PORT", "8000")),
+        reload=os.getenv("APP_ENV", "development").lower() == "development",
+    )

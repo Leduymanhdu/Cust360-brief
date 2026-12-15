@@ -1,0 +1,7 @@
+﻿account_id,source_file,source_page,doc_type,doc_number,issuer_legal_name,issuer_trading_name,issuer_tax_number,event_date,currency,extraction_date,access_level,counterparty_name,counterparty_tax,subtotal,tax_amount,total_amount,due_date,payment_terms,payer_name,payment_method,transaction_reference,related_invoice,receipt_amount,balance_due,payment_status
+PR-005,59_PR_2027_0041.pdf,1,PAYMENT_RECEIPT,PR-2027-0041,NovaCare Facilities Co.,,531 926 148,02-03-27,USD,12-11-26,Noi bo,,,,,5048.4,,,,,RCPT-659141,,5048.4,,Received
+PR-006,60_PR_2027_0042.pdf,1,PAYMENT_RECEIPT,PR-2027-0042,NovaCare Facilities Co.,,531 926 148,14-02-27,USD,12-11-26,Noi bo,,,,,5395.8,,,,,RCPT-770341,,5395.8,,Received
+PR-004,40_PR_2026_0022.pdf,1,PAYMENT_RECEIPT,PR-2026-0022,Evergreen Industrial Ltd.,,710 284 963,05-12-26,USD,12-11-26,Noi bo,,,,,1987.2,,,,Card,INV-2026-0035,,1987.2,,Received
+PR-003,39_PR_2026_0021.pdf,1,PAYMENT_RECEIPT,PR-2026-0021,Atlas Workplace Supplies,,932 406 285,02-12-26,USD,12-11-26,Noi bo,,,,,4184.4,,,,Bank transfer,INV-2026-0038,,4184.4,,Received
+PR-002,20_PR_2026_0002.pdf,1,PAYMENT_RECEIPT,PR-2026-0002,Northstar Office Ltd.,,200 315 842,22-08-26,USD,12-11-26,Noi bo,Payment method: Card,530 742 861,,,1899,,,Crestview Projects,Card,TXN-686716,INV-2026-0013,1899,0,Received
+PR-001,19_PR_2026_0001.pdf,1,PAYMENT_RECEIPT,PR-2026-0001,Northstar Office Ltd.,,200 315 842,11-08-26,USD,12-11-26,Noi bo,Payment method: Cash,310 522 640,,,638.4,,,Metroline Services,Cash,TXN-196084,INV-2026-0018,638.4,0,Received

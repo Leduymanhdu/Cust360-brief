@@ -1,4 +1,4 @@
-"""Initial Customer 360 schema.
+﻿"""Initial Customer 360 schema.
 
 Revision ID: 0001
 Revises:

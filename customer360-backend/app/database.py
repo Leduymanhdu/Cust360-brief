@@ -1,9 +1,13 @@
-"""SQLAlchemy engine, session factory, and database connectivity check."""
+"""SQLAlchemy engine, ORM base, request sessions, and connectivity check.
+
+Database schema changes are owned by Alembic migrations; this module never
+creates or alters tables at application startup.
+"""
 
 from collections.abc import Iterator
 
 from sqlalchemy import Engine, create_engine, text
-from sqlalchemy.orm import Session, sessionmaker
+from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 from app import config
 
@@ -15,6 +19,10 @@ engine: Engine = create_engine(
 )
 
 SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
+
+
+class Base(DeclarativeBase):
+    """Base class for SQLAlchemy models."""
 
 
 def get_db() -> Iterator[Session]:
@@ -30,3 +38,18 @@ def ping_database() -> None:
     """Run a trivial query so callers can detect an unreachable database."""
     with engine.connect() as connection:
         connection.execute(text("SELECT 1"))
+
+
+def init_db() -> None:
+    """Seed demo rows only when explicitly enabled in development.
+
+    Schema creation is intentionally delegated to Alembic.
+    """
+    if not config.SEED_DEMO_DATA:
+        return
+    if config.IS_PRODUCTION:
+        raise RuntimeError("Demo data seeding is disabled in production.")
+    from app.services.db_seeder import seed_initial_data
+
+    with SessionLocal() as session:
+        seed_initial_data(session)
