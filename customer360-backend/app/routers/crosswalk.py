@@ -1,13 +1,20 @@
-from uuid import UUID
+import re
+import tempfile
+from pathlib import Path
+from pathlib import PurePosixPath
+from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy.exc import IntegrityError
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
+from fastapi.responses import FileResponse
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
+from app import config
 from app.database import get_db
-from app.models import Account, Crosswalk
+from app.models import Account, Crosswalk, CrosswalkSourcePdf
 from app.schemas import (
     CrosswalkCreateRequest,
+    CrosswalkPdfUploadResponse,
     CrosswalkResponse,
     CrosswalkReviewRequest,
     CrosswalkReviewStatus,
@@ -15,12 +22,60 @@ from app.schemas import (
     UserRole,
 )
 from app.security import check_account_access, require_role
+from app.services.security_import_service import SecurityImportService
 
 router = APIRouter(prefix="/crosswalk", tags=["Crosswalk"])
 
 read_access = require_role(UserRole.ADMIN, UserRole.REVIEWER, UserRole.SALES)
 create_access = require_role(UserRole.ADMIN, UserRole.SALES)
 review_access = require_role(UserRole.ADMIN, UserRole.REVIEWER)
+upload_access = require_role(UserRole.ADMIN, UserRole.SALES)
+
+
+def _crosswalk_storage_dir(*, create: bool = False) -> Path:
+    storage_root = config.UPLOAD_DIR.resolve()
+    storage_dir = storage_root / "crosswalk"
+    if create:
+        storage_dir.mkdir(parents=True, exist_ok=True)
+    resolved_dir = storage_dir.resolve()
+    if resolved_dir != storage_dir:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Crosswalk storage directory must not be a symbolic link.",
+        )
+    return resolved_dir
+
+
+def _resolve_pdf_path(pdf: CrosswalkSourcePdf) -> Path:
+    expected_relative_path = PurePosixPath("crosswalk") / f"{pdf.id}.pdf"
+    if PurePosixPath(pdf.storage_path) != expected_relative_path:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Crosswalk PDF not found.",
+        )
+
+    storage_root = config.UPLOAD_DIR.resolve()
+    try:
+        pdf_path = (storage_root.joinpath(*expected_relative_path.parts)).resolve(strict=True)
+        pdf_path.relative_to(storage_root)
+    except (OSError, ValueError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Crosswalk PDF not found.",
+        ) from exc
+
+    if pdf_path.parent != _crosswalk_storage_dir() or not pdf_path.is_file():
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Crosswalk PDF not found.",
+        )
+    return pdf_path
+
+
+def _safe_file_name(file_name: str) -> str:
+    basename = Path(file_name.replace("\\", "/")).name
+    safe_name = re.sub(r"[\x00-\x1f\x7f]", "_", basename).strip()
+    return safe_name[:500] or "source.pdf"
 
 
 def _response(row: Crosswalk) -> CrosswalkResponse:
@@ -31,6 +86,7 @@ def _response(row: Crosswalk) -> CrosswalkResponse:
         source_account_name=row.source_account_name,
         account_id=row.account_id,
         mapped_by=row.mapped_by,
+        source_pdf_upload_id=row.source_pdf_upload_id,
         source_pdf_name=row.source_pdf_name,
         source_pdf_path=row.source_pdf_path,
         review_status=CrosswalkReviewStatus(row.review_status),
@@ -63,6 +119,78 @@ def list_crosswalk_mappings(
 
 
 @router.post(
+    "/pdf",
+    response_model=CrosswalkPdfUploadResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Upload a validated PDF for a Crosswalk mapping",
+    responses={
+        400: {"model": ErrorResponse},
+        401: {"model": ErrorResponse},
+        403: {"model": ErrorResponse},
+        413: {"model": ErrorResponse},
+        422: {"model": ErrorResponse},
+    },
+)
+async def upload_crosswalk_pdf(
+    file: UploadFile = File(
+        ...,
+        description="PDF source file; maximum size is set by MAX_UPLOAD_BYTES.",
+    ),
+    user: dict = Depends(upload_access),
+    db: Session = Depends(get_db),
+) -> CrosswalkPdfUploadResponse:
+    if not file.filename or not file.filename.lower().endswith(".pdf"):
+        raise HTTPException(status_code=400, detail="A .pdf file is required.")
+    if file.content_type != "application/pdf":
+        raise HTTPException(status_code=400, detail="Unsupported file content type.")
+
+    content = await file.read(config.MAX_UPLOAD_BYTES + 1)
+    if len(content) > config.MAX_UPLOAD_BYTES:
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail=f"File exceeds the configured {config.MAX_UPLOAD_BYTES} byte limit.",
+        )
+
+    file_name = _safe_file_name(file.filename)
+    with tempfile.TemporaryDirectory(prefix="crosswalk-pdf-") as temp_name:
+        temp_dir = Path(temp_name)
+        staged_path = temp_dir / "source.pdf"
+        staged_path.write_bytes(content)
+        validation = SecurityImportService(
+            report_dir=temp_dir,
+            output_dir=temp_dir / "output",
+        ).import_file(str(staged_path), stop_on_gate1_failure=True)
+
+    if validation.get("decision") != "ACCEPT":
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=validation.get("rejection_reason") or "PDF did not pass security validation.",
+        )
+
+    upload_id = uuid4()
+    storage_dir = _crosswalk_storage_dir(create=True)
+    storage_path = PurePosixPath("crosswalk") / f"{upload_id}.pdf"
+    destination = storage_dir / f"{upload_id}.pdf"
+    with destination.open("xb") as stored_file:
+        stored_file.write(content)
+    pdf = CrosswalkSourcePdf(
+        id=upload_id,
+        uploaded_by=user["db_user"].id,
+        file_name=file_name,
+        storage_path=str(storage_path),
+    )
+    try:
+        db.add(pdf)
+        db.commit()
+    except SQLAlchemyError:
+        db.rollback()
+        destination.unlink(missing_ok=True)
+        raise
+
+    return CrosswalkPdfUploadResponse(upload_id=upload_id, file_name=file_name)
+
+
+@router.post(
     "",
     response_model=CrosswalkResponse,
     status_code=status.HTTP_201_CREATED,
@@ -83,7 +211,7 @@ def create_crosswalk_mapping(
     source_account_id = payload.source_account_id.strip()
     if not source_system or not source_account_id:
         raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="Source system and source account ID cannot be blank.",
         )
 
@@ -93,11 +221,27 @@ def create_crosswalk_mapping(
         .first()
     )
     if account is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Active account not found.",
-        )
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Active account not found.")
     check_account_access(user, account.id)
+
+    source_pdf = (
+        db.query(CrosswalkSourcePdf)
+        .filter(CrosswalkSourcePdf.id == payload.source_pdf_upload_id)
+        .first()
+    )
+    if source_pdf is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Uploaded Crosswalk PDF not found.")
+    _resolve_pdf_path(source_pdf)
+    if (
+        db.query(Crosswalk.id)
+        .filter(Crosswalk.source_pdf_upload_id == source_pdf.id)
+        .first()
+        is not None
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="This PDF is already attached to a mapping.",
+        )
 
     row = Crosswalk(
         source_system=source_system,
@@ -105,8 +249,9 @@ def create_crosswalk_mapping(
         source_account_name=payload.source_account_name,
         account_id=account.id,
         mapped_by=user["db_user"].id,
-        source_pdf_name=payload.source_pdf_name,
-        source_pdf_path=payload.source_pdf_path,
+        source_pdf_upload_id=source_pdf.id,
+        source_pdf_name=source_pdf.file_name,
+        source_pdf_path=source_pdf.storage_path,
         review_status=CrosswalkReviewStatus.PENDING.value,
     )
     db.add(row)
@@ -116,10 +261,48 @@ def create_crosswalk_mapping(
         db.rollback()
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail="A mapping already exists for this source system and account ID.",
+            detail="A mapping already exists for this source identity or PDF upload.",
         ) from exc
     db.refresh(row)
     return _response(row)
+
+
+@router.get(
+    "/{crosswalk_id}/pdf",
+    summary="Download the source PDF for a Crosswalk mapping",
+    responses={
+        401: {"model": ErrorResponse},
+        403: {"model": ErrorResponse},
+        404: {"model": ErrorResponse},
+    },
+)
+def download_crosswalk_pdf(
+    crosswalk_id: UUID,
+    user: dict = Depends(require_role(UserRole.ADMIN)),
+    db: Session = Depends(get_db),
+) -> FileResponse:
+    row = db.query(Crosswalk).filter(Crosswalk.id == crosswalk_id).first()
+    if row is None or row.source_pdf_upload_id is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Crosswalk PDF not found.",
+        )
+    source_pdf = (
+        db.query(CrosswalkSourcePdf)
+        .filter(CrosswalkSourcePdf.id == row.source_pdf_upload_id)
+        .first()
+    )
+    if source_pdf is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Crosswalk PDF not found.",
+        )
+
+    return FileResponse(
+        _resolve_pdf_path(source_pdf),
+        media_type="application/pdf",
+        filename=_safe_file_name(source_pdf.file_name),
+    )
 
 
 @router.patch(
@@ -141,20 +324,11 @@ def review_crosswalk_mapping(
 ) -> CrosswalkResponse:
     row = db.query(Crosswalk).filter(Crosswalk.id == crosswalk_id).first()
     if row is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Crosswalk mapping not found.",
-        )
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Crosswalk mapping not found.")
     if row.review_status != CrosswalkReviewStatus.PENDING.value:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Only pending mappings can be reviewed.",
-        )
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Only pending mappings can be reviewed.")
     if row.mapped_by is not None and row.mapped_by == user["db_user"].id:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="A mapper cannot review their own mapping.",
-        )
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="A mapper cannot review their own mapping.")
 
     row.review_status = payload.review_status
     row.reviewed_by = user["db_user"].id
