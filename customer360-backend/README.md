@@ -84,9 +84,9 @@ python -m app.migrate
 
 Migration schema nằm trong `alembic/versions`. Khi đổi schema, tạo và review
 revision trước khi áp dụng. Không chạy migration autogenerate cho đến khi
-metadata của toàn bộ bảng nghiệp vụ được đồng bộ; metadata ORM hiện chỉ khai
-báo các bảng cần cho authentication/account scope. Với DB legacy, dùng wrapper
-`python -m app.migrate`; không chạy `alembic stamp head` thủ công.
+metadata của toàn bộ bảng nghiệp vụ được đồng bộ; metadata ORM hiện mới khai
+báo một phần schema. Với DB legacy, dùng wrapper `python -m app.migrate`; không
+chạy `alembic stamp head` thủ công.
 
 ## Authentication và phân quyền
 
@@ -99,6 +99,20 @@ báo các bảng cần cho authentication/account scope. Với DB legacy, dùng 
 - Account scope được nạp từ `user_account_access` ở mỗi request; admin và
   reviewer xem các account active, người dùng khác chỉ xem account được cấp quyền.
 - API admin thu hồi quyền xóa grant tương ứng trong PostgreSQL.
+
+## Account Evidence API
+
+`GET /api/v1/accounts/{account_id}/evidence` yêu cầu Bearer JWT và kiểm tra
+account scope từ database trước khi truy vấn evidence. ADMIN được truy cập mọi
+account active theo chính sách hiện tại; SALES/SERVICE chỉ được truy cập account
+được cấp quyền. Account không tồn tại hoặc không active trả `404` sau khi caller
+qua kiểm tra quyền; account không có dữ liệu vẫn trả `200` với `items: []`.
+
+Response chứa commercial quotation/order records và PDF text đã lưu. Chỉ PDF
+với `is_usable=true` được trả về. Hỗ trợ `evidence_type` (`ALL`, `COMMERCIAL`,
+`PDF`), các bộ lọc commercial `source_system`, `record_type`, `status`,
+`currency`, và phân trang `limit` (1-100, mặc định 50) cùng `offset` (mặc định
+0). Bộ lọc commercial không loại PDF khỏi kết quả `ALL`.
 
 ## Crosswalk mapping và review
 

@@ -160,6 +160,61 @@ class BriefingCitationsResponse(APIModel):
     citations: list[CitationItem]
 
 
+class EvidenceLineage(APIModel):
+    evidence_id: UUID = Field(description="Identifier of the stored evidence row.")
+    source_system: str | None = None
+    source_record_id: str | None = None
+    file_name: str | None = None
+    file_hash: str | None = None
+    page_number: int | None = None
+
+
+class CommercialEvidence(APIModel):
+    evidence_id: UUID
+    evidence_type: Literal["COMMERCIAL"] = "COMMERCIAL"
+    account_id: UUID
+    source_id: str
+    source_system: str
+    source_record_id: str
+    record_type: Literal["QUOTATION", "ORDER"]
+    status: str
+    currency: Literal["VND", "USD"]
+    amount: Decimal
+    record_date: date
+    refresh_at: datetime
+    lineage: EvidenceLineage
+
+
+class PdfEvidence(APIModel):
+    evidence_id: UUID
+    evidence_type: Literal["PDF"] = "PDF"
+    account_id: UUID
+    file_name: str
+    file_hash: str
+    source_id: str
+    page_number: int | None = None
+    extracted_text: str | None = None
+    source_date: date | None = Field(
+        description="Source document date; null because it is not stored in v1.",
+    )
+    refresh_at: datetime
+    is_usable: Literal[True] = True
+    lineage: EvidenceLineage
+
+
+class EvidencePagination(APIModel):
+    limit: int = Field(ge=1, le=100)
+    offset: int = Field(ge=0)
+    total: int = Field(ge=0)
+    has_more: bool
+
+
+class EvidenceListResponse(APIModel):
+    account_id: UUID
+    items: list[CommercialEvidence | PdfEvidence]
+    pagination: EvidencePagination
+
+
 class ImportFileKind(str, Enum):
     CSV = "CSV"
     PDF = "PDF"
