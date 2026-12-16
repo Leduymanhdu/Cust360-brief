@@ -42,8 +42,8 @@ class UserSummary(APIModel):
 
 
 class LoginRequest(APIModel):
-    email: EmailStr = Field(examples=["sales@songnhat.com.vn"])
-    password: str = Field(min_length=1, examples=["SecurePass123!"])
+    email: EmailStr = Field(examples=["developer@example.invalid"])
+    password: str = Field(min_length=1, examples=["replace-with-local-password"])
 
 
 class LoginResponse(APIModel):

@@ -1,0 +1,254 @@
+{
+  "info": {
+    "_postman_id": "91d1833a-3bd1-44ed-a58a-f19e2d17d34f",
+    "name": "Customer 360 API - Dev",
+    "description": "Development smoke checks for login, scoped account search, and Evidence. Supply credentials only in a local Postman environment.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{access_token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "item": [
+    {
+      "name": "1. Login",
+      "request": {
+        "auth": {
+          "type": "noauth"
+        },
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"{{login_email}}\",\n  \"password\": \"{{login_password}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        },
+        "url": {
+          "raw": "{{base_url}}/api/v1/auth/login",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "auth",
+            "login"
+          ]
+        },
+        "description": "Credentials are read from the selected local environment. The test stores the returned JWT in that environment's access_token variable."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"login returns 200\", function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "if (pm.response.code === 200) {",
+              "    var body = pm.response.json();",
+              "    pm.test(\"login response contains a Bearer access token\", function () {",
+              "        pm.expect(body.token_type).to.eql(\"Bearer\");",
+              "        pm.expect(body.access_token).to.be.a(\"string\").and.not.empty;",
+              "    });",
+              "    if (body.access_token) {",
+              "        pm.environment.set(\"access_token\", body.access_token);",
+              "    }",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Account search - in scope",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/api/v1/accounts/search?q={{search_query}}",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "accounts",
+            "search"
+          ],
+          "query": [
+            {
+              "key": "q",
+              "value": "{{search_query}}"
+            }
+          ]
+        },
+        "description": "Searches only accounts available in the authenticated user's scope."
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"account search returns 200\", function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "var body = pm.response.json();",
+              "pm.test(\"account search returns the documented shape\", function () {",
+              "    pm.expect(body.results).to.be.an(\"array\");",
+              "    pm.expect(body).to.have.property(\"requires_manual_selection\");",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Evidence - in scope",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/api/v1/accounts/{{in_scope_account_id}}/evidence?limit=10&offset=0",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "accounts",
+            "{{in_scope_account_id}}",
+            "evidence"
+          ],
+          "query": [
+            {
+              "key": "limit",
+              "value": "10"
+            },
+            {
+              "key": "offset",
+              "value": "0"
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"in-scope Evidence returns 200\", function () {",
+              "    pm.response.to.have.status(200);",
+              "});",
+              "var body = pm.response.json();",
+              "pm.test(\"Evidence is limited to the requested account and usable PDFs\", function () {",
+              "    pm.expect(body.account_id).to.eql(pm.environment.get(\"in_scope_account_id\"));",
+              "    pm.expect(body.items).to.be.an(\"array\");",
+              "    pm.expect(body.pagination.limit).to.eql(10);",
+              "    body.items.forEach(function (item) {",
+              "        pm.expect(item.account_id).to.eql(body.account_id);",
+              "        if (item.evidence_type === \"PDF\") {",
+              "            pm.expect(item.is_usable).to.eql(true);",
+              "        }",
+              "    });",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Evidence - outside scope (403)",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/api/v1/accounts/{{out_of_scope_account_id}}/evidence",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "accounts",
+            "{{out_of_scope_account_id}}",
+            "evidence"
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"outside-scope Evidence returns 403\", function () {",
+              "    pm.response.to.have.status(403);",
+              "});",
+              "pm.test(\"403 uses the standard error shape\", function () {",
+              "    pm.expect(pm.response.json()).to.have.property(\"detail\");",
+              "});"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. Evidence - missing token (401)",
+      "request": {
+        "auth": {
+          "type": "noauth"
+        },
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "{{base_url}}/api/v1/accounts/{{in_scope_account_id}}/evidence",
+          "host": [
+            "{{base_url}}"
+          ],
+          "path": [
+            "api",
+            "v1",
+            "accounts",
+            "{{in_scope_account_id}}",
+            "evidence"
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"missing Bearer token returns 401\", function () {",
+              "    pm.response.to.have.status(401);",
+              "});",
+              "pm.test(\"401 uses the standard error shape\", function () {",
+              "    pm.expect(pm.response.json()).to.have.property(\"detail\");",
+              "});"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

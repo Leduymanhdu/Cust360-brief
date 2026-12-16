@@ -111,10 +111,25 @@ def test_openapi_documents_api_contract_and_bearer_security() -> None:
     evidence_operation = document["paths"]["/api/v1/accounts/{account_id}/evidence"]["get"]
     assert evidence_operation["security"] == [{"BearerAuth": []}]
     assert {"200", "401", "403", "404", "422"} <= set(evidence_operation["responses"])
+    assert evidence_operation["responses"]["200"]["content"]["application/json"]["schema"][
+        "$ref"
+    ] == "#/components/schemas/EvidenceListResponse"
+    for error_status in ("401", "403", "404"):
+        assert (
+            evidence_operation["responses"][error_status]["content"]["application/json"][
+                "schema"
+            ]["$ref"]
+            == "#/components/schemas/ErrorResponse"
+        )
     evidence_schemas = document["components"]["schemas"]
     assert "EvidenceListResponse" in evidence_schemas
     assert "PdfEvidence" in evidence_schemas
     assert "CommercialEvidence" in evidence_schemas
+    login_request_schema = evidence_schemas["LoginRequest"]["properties"]
+    assert login_request_schema["email"]["examples"] == ["developer@example.invalid"]
+    assert login_request_schema["password"]["examples"] == [
+        "replace-with-local-password"
+    ]
     assert "BearerAuth" in document["components"]["securitySchemes"]
     assert document["paths"]["/api/v1/accounts/search"]["get"]["security"] == [
         {"BearerAuth": []}
