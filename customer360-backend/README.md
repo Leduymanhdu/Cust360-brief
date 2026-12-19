@@ -102,13 +102,27 @@ báo các bảng cần cho authentication/account scope. Với DB legacy, dùng 
 
 ## Crosswalk mapping và review
 
-- `POST /api/v1/crosswalk` cho ADMIN/SALES tạo mapping, ghi lại creator,
-  thông tin PDF nguồn và trạng thái `PENDING`.
+- ADMIN/SALES tải PDF nguồn lên bằng `POST /api/v1/crosswalk/pdf`. File phải
+  vượt qua các bước kiểm tra bảo mật và được lưu dưới thư mục `crosswalk` trong
+  `UPLOAD_DIR`; response trả về `upload_id`.
+- `POST /api/v1/crosswalk` cho ADMIN/SALES tạo mapping từ `source_pdf_upload_id`
+  vừa nhận. API kiểm tra Account đang hoạt động, quyền account scope, file đã
+  upload và mapping trùng; client không được tự gửi đường dẫn file. Mapping mới
+  có trạng thái `PENDING`.
 - `GET /api/v1/crosswalk` cho ADMIN/REVIEWER xem danh sách; SALES chỉ xem
   mapping do chính mình tạo trong account scope của họ.
 - `PATCH /api/v1/crosswalk/{crosswalk_id}/review` cho ADMIN/REVIEWER chuyển
   mapping đang `PENDING` sang `APPROVED` hoặc `REJECTED` và lưu reviewer.
   Người tạo không thể tự review mapping của mình.
+- ADMIN tải/xem PDF nguồn đã gắn với mapping qua
+  `GET /api/v1/crosswalk/{crosswalk_id}/pdf`. API chỉ phục vụ file nằm trong
+  thư mục Crosswalk, không nhận đường dẫn file từ request.
+
+Trên Swagger UI (`/docs`), đăng nhập qua `POST /api/v1/auth/login` và nhập
+Bearer token bằng **Authorize**. Thử lần lượt upload PDF, tạo mapping bằng
+`upload_id`, lọc `PENDING`, review bằng một ADMIN/REVIEWER khác người tạo, rồi
+tải PDF bằng ADMIN. Chạy `python -m app.migrate` để áp dụng migration trước
+khi khởi động API.
 
 ## Security validation khi import
 

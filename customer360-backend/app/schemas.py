@@ -162,8 +162,14 @@ class CrosswalkCreateRequest(APIModel):
     source_account_id: str = Field(min_length=1, max_length=255)
     source_account_name: str | None = Field(default=None, max_length=500)
     account_id: UUID
-    source_pdf_name: str | None = Field(default=None, max_length=500)
-    source_pdf_path: str | None = Field(default=None, max_length=1000)
+    source_pdf_upload_id: UUID = Field(
+        description="Identifier returned by POST /api/v1/crosswalk/pdf."
+    )
+
+
+class CrosswalkPdfUploadResponse(APIModel):
+    upload_id: UUID
+    file_name: str
 
 
 class CrosswalkReviewRequest(APIModel):
@@ -177,6 +183,7 @@ class CrosswalkResponse(APIModel):
     source_account_name: str | None = None
     account_id: UUID
     mapped_by: UUID | None = None
+    source_pdf_upload_id: UUID | None = None
     source_pdf_name: str | None = None
     source_pdf_path: str | None = None
     review_status: CrosswalkReviewStatus

@@ -119,6 +119,7 @@ class Crosswalk(Base):
     __tablename__ = "crosswalk"
     __table_args__ = (
         UniqueConstraint("source_system", "source_account_id", name="uq_crosswalk_source"),
+        UniqueConstraint("source_pdf_upload_id", name="uq_crosswalk_pdf_upload"),
         CheckConstraint(
             "review_status IN ('PENDING', 'APPROVED', 'REJECTED')",
             name="ck_crosswalk_review_status",
@@ -134,6 +135,9 @@ class Crosswalk(Base):
     )
     mapped_by: Mapped[uuid.UUID | None] = mapped_column(
         Uuid(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT")
+    )
+    source_pdf_upload_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("crosswalk_source_pdfs.id", ondelete="RESTRICT")
     )
     source_pdf_name: Mapped[str | None] = mapped_column(String(500))
     source_pdf_path: Mapped[str | None] = mapped_column(String(1000))
@@ -152,6 +156,23 @@ class Crosswalk(Base):
         back_populates="reviewed_crosswalks",
         foreign_keys=[reviewed_by],
     )
+    source_pdf: Mapped["CrosswalkSourcePdf | None"] = relationship(
+        foreign_keys=[source_pdf_upload_id],
+    )
+
+
+class CrosswalkSourcePdf(Base):
+    """Validated source PDF uploaded for a Crosswalk mapping."""
+
+    __tablename__ = "crosswalk_source_pdfs"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    uploaded_by: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT"), nullable=False
+    )
+    file_name: Mapped[str] = mapped_column(String(500), nullable=False)
+    storage_path: Mapped[str] = mapped_column(String(1000), nullable=False, unique=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, nullable=False)
 
 
 class ImportJob(Base):
