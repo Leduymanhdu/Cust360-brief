@@ -1,7 +1,47 @@
+# ---- Python ----
 __pycache__/
-*.pyc
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+.venv/
+venv/
+.coverage
+htmlcov/
+
+# ---- Node / Frontend ----
 node_modules/
 /customer360-frontend/dist/
-.DS_Store
+/customer360-frontend/.vite/
+*.local
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# ---- Biến môi trường ----
 .env
+.env.*
+!.env.example
+
+# ---- Log / tệp tạm ----
+*.log
+tmp/
+temp/
+
+# ---- Hệ điều hành / trình soạn thảo ----
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# ---- Kết quả quét sinh tự động ----
 security_scripts/logs/import_validation_*.json
+
+# ---- Tệp chỉ dùng cục bộ (không đẩy lên nhánh) ----
+/FRONTEND-REVIEW-AND-RUN.md
+/README.md
+/run_backend.bat
+/run_frontend.bat
+

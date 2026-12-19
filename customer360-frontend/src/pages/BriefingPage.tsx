@@ -26,6 +26,18 @@ const STATUS_LABEL: Record<ApiBriefing['status'], string> = {
   BLOCKED: 'Bị chặn',
 };
 
+const SOURCE_TYPE_LABEL: Record<ApiCitation['source_type'], string> = {
+  PDF: 'Tài liệu PDF',
+  COMMERCIAL: 'Dữ liệu thương mại',
+};
+
+const VALIDATION_LABEL: Record<ApiCitation['validation_status'], string> = {
+  VALID: 'Đã xác minh',
+  PENDING: 'Chờ kiểm chứng',
+  INVALID: 'Không hợp lệ',
+  REJECTED: 'Bị từ chối',
+};
+
 const PENDING_STATUS: Record<
   Exclude<ApiBriefing['status'], 'COMPLETED'>,
   { title: string; message: string; variant: 'info' | 'warning' | 'error' }
@@ -233,9 +245,19 @@ export default function BriefingPage({
               Mã số thuế: {account?.tax_code || 'Chưa có'} · Ngành: {account?.industry || 'Chưa có'}
             </p>
           </div>
-          {briefing?.status === 'COMPLETED' ? (
-            <ExportPDFButton briefingId={briefing.briefing_id} token={token} />
-          ) : null}
+          <div className="briefing-status-actions briefing-screen-only">
+            {resolvedAccountId ? (
+              <Button
+                variant="secondary"
+                onClick={() => navigate(`/accounts/${encodeURIComponent(resolvedAccountId)}/evidence`)}
+              >
+                Evidence tài khoản
+              </Button>
+            ) : null}
+            {briefing?.status === 'COMPLETED' ? (
+              <ExportPDFButton briefingId={briefing.briefing_id} token={token} />
+            ) : null}
+          </div>
         </div>
       </header>
 
@@ -392,10 +414,12 @@ export default function BriefingPage({
                         <strong>{citation.claim_text}</strong>
                         <p>{citation.source_excerpt || 'Không có đoạn trích nguồn.'}</p>
                         <small>
-                          {citation.source_type}
-                          {citation.page_number ? ` · Trang ${citation.page_number}` : ''}
-                          {citation.source_date ? ` · ${citation.source_date}` : ''}
-                          {' · '}{citation.validation_status}
+                          {SOURCE_TYPE_LABEL[citation.source_type]}
+                          {' · '}{citation.source_name}
+                          {citation.source_type === 'PDF' && citation.page_number != null
+                            ? ` · Trang ${citation.page_number}`
+                            : ''}
+                          {' · '}{VALIDATION_LABEL[citation.validation_status]}
                         </small>
                         <p>
                           <button

@@ -1,4 +1,4 @@
-export type UserRole = 'ADMIN' | 'SALES' | 'SERVICE';
+export type UserRole = 'ADMIN' | 'SALES' | 'SERVICE' | 'REVIEWER';
 export type AccountStatus = 'ACTIVE' | 'INACTIVE';
 
 export interface ApiUser {
@@ -91,6 +91,78 @@ export interface ApiCitation {
 export interface CitationsResponse {
   briefing_id: string;
   citations: ApiCitation[];
+}
+
+export type EvidenceType = 'ALL' | 'COMMERCIAL' | 'PDF';
+export type CommercialRecordType = 'QUOTATION' | 'ORDER';
+export type EvidenceCurrency = 'VND' | 'USD';
+
+/** Thông tin truy vết nguồn (lineage) theo contract KAN-34. */
+export interface EvidenceLineage {
+  evidence_id: string;
+  source_system: string | null;
+  source_record_id: string | null;
+  file_name: string | null;
+  file_hash: string | null;
+  page_number: number | null;
+}
+
+/** Evidence trang PDF đã trích xuất text và qua security screening (KAN-34). */
+export interface PdfEvidence {
+  evidence_id: string;
+  evidence_type: 'PDF';
+  account_id: string;
+  file_name: string;
+  file_hash: string;
+  source_id: string;
+  page_number: number | null;
+  extracted_text: string | null;
+  source_date: string | null;
+  refresh_at: string;
+  is_usable: true;
+  lineage: EvidenceLineage;
+}
+
+/** Evidence bản ghi thương mại quotation/order (KAN-34). */
+export interface CommercialEvidence {
+  evidence_id: string;
+  evidence_type: 'COMMERCIAL';
+  account_id: string;
+  source_id: string;
+  source_system: string;
+  source_record_id: string;
+  record_type: CommercialRecordType;
+  status: string;
+  currency: EvidenceCurrency;
+  amount: string | number;
+  record_date: string;
+  refresh_at: string;
+  lineage: EvidenceLineage;
+}
+
+export type AccountEvidenceItem = PdfEvidence | CommercialEvidence;
+
+export interface EvidencePagination {
+  limit: number;
+  offset: number;
+  total: number;
+  has_more: boolean;
+}
+
+export interface EvidenceListResponse {
+  account_id: string;
+  items: AccountEvidenceItem[];
+  pagination: EvidencePagination;
+}
+
+export interface AccountEvidenceQuery {
+  evidence_type?: EvidenceType;
+  source_system?: string;
+  record_type?: CommercialRecordType | '';
+  status?: string;
+  currency?: EvidenceCurrency | '';
+  limit?: number;
+  offset?: number;
 }
 
 export interface ImportJobResponse {

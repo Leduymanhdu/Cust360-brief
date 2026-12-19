@@ -6,7 +6,7 @@ from enum import Enum
 from typing import Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 
 class APIModel(BaseModel):
@@ -51,6 +51,32 @@ class LoginResponse(APIModel):
     token_type: Literal["Bearer"] = "Bearer"
     expires_in: int = Field(default=900, description="Access-token lifetime in seconds.")
     user: UserSummary
+
+
+class RegisterRequest(APIModel):
+    email: EmailStr = Field(examples=["new.user@songnhat.com.vn"])
+    password: str = Field(
+        min_length=8,
+        max_length=128,
+        description="At least 8 characters, containing both letters and digits.",
+        examples=["SecurePass123!"],
+    )
+    full_name: str = Field(min_length=1, max_length=255, examples=["Nguyen Van B"])
+
+    @field_validator("full_name")
+    @classmethod
+    def _clean_full_name(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("full_name must not be blank")
+        return cleaned
+
+    @field_validator("password")
+    @classmethod
+    def _check_password_strength(cls, value: str) -> str:
+        if not any(char.isalpha() for char in value) or not any(char.isdigit() for char in value):
+            raise ValueError("password must contain at least one letter and one digit")
+        return value
 
 
 class AccountSummary(APIModel):
@@ -121,6 +147,9 @@ class CitationItem(APIModel):
     claim_text: str
     source_type: Literal["PDF", "COMMERCIAL"]
     source_id: UUID
+    source_name: str = Field(
+        description="File name for PDF sources, source system name for commercial records."
+    )
     page_number: int | None = None
     source_excerpt: str | None = None
     validation_status: Literal["PENDING", "VALID", "INVALID", "REJECTED"]
@@ -129,6 +158,29 @@ class CitationItem(APIModel):
 class BriefingCitationsResponse(APIModel):
     briefing_id: UUID
     citations: list[CitationItem]
+
+
+class ImportFileKind(str, Enum):
+    CSV = "CSV"
+    PDF = "PDF"
+
+
+class ImportJobStatus(str, Enum):
+    PENDING = "PENDING"
+    PROCESSING = "PROCESSING"
+    COMPLETED = "COMPLETED"
+    FAILED = "FAILED"
+
+
+class ImportedFileMetadata(APIModel):
+    file_name: str = Field(description="Original file name supplied by the client.")
+    kind: ImportFileKind
+    content_type: str
+    size_bytes: int = Field(ge=0, description="Stored file size in bytes.")
+    checksum_sha256: str = Field(description="SHA-256 of the stored file content.")
+    storage_path: str = Field(
+        description="Path relative to the configured upload directory."
+    )
 
 
 class ImportJobResponse(APIModel):

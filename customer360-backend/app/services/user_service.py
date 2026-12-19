@@ -16,6 +16,29 @@ def get_user_by_id(db: Session, user_id: str | UUID) -> User | None:
     return db.query(User).filter(User.id == UUID(str(user_id))).first()
 
 
+def create_user(
+    db: Session,
+    *,
+    email: str,
+    full_name: str,
+    password_hash: str,
+    role: str = "SALES",
+) -> User:
+    """Create and persist a new active user with a pre-hashed password."""
+    user = User(
+        email=email.lower().strip(),
+        full_name=full_name.strip(),
+        password_hash=password_hash,
+        role=role,
+        is_active=True,
+        failed_login_attempts=0,
+    )
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+    return user
+
+
 def record_failed_login(db: Session, user: User, max_attempts: int, lock_until: datetime | None) -> None:
     """Increment failed login attempts and optionally set lock expiration."""
     user.failed_login_attempts = (user.failed_login_attempts or 0) + 1

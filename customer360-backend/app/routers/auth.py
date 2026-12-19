@@ -8,10 +8,18 @@ from sqlalchemy.orm import Session
 
 from app import config
 from app.database import get_db
-from app.schemas import ErrorResponse, LoginRequest, LoginResponse, UserRole, UserSummary
+from app.schemas import (
+    ErrorResponse,
+    LoginRequest,
+    LoginResponse,
+    RegisterRequest,
+    UserRole,
+    UserSummary,
+)
 from app.services.jwt_service import create_access_token
-from app.services.password_service import verify_password
+from app.services.password_service import hash_password, verify_password
 from app.services.user_service import (
+    create_user,
     get_user_by_email,
     record_failed_login,
     reset_failed_login,
@@ -19,8 +27,23 @@ from app.services.user_service import (
 
 router = APIRouter(prefix="/auth", tags=["Authentication"])
 
-# In-memory tracking for unknown emails (so lockout tests pass without leaking existence)
+# Bounded in-memory tracking for unknown emails (prevents unbounded growth and email enumeration)
+MAX_UNKNOWN_LOCKOUT_ENTRIES = 1000
 UNKNOWN_EMAIL_LOCKOUT: dict[str, dict[str, Any]] = {}
+
+
+def _prune_unknown_lockouts(now: datetime) -> None:
+    if len(UNKNOWN_EMAIL_LOCKOUT) < MAX_UNKNOWN_LOCKOUT_ENTRIES:
+        return
+    expired = [
+        key
+        for key, entry in UNKNOWN_EMAIL_LOCKOUT.items()
+        if isinstance(entry.get("locked_until"), datetime) and entry["locked_until"] <= now
+    ]
+    for key in expired:
+        del UNKNOWN_EMAIL_LOCKOUT[key]
+    while len(UNKNOWN_EMAIL_LOCKOUT) >= MAX_UNKNOWN_LOCKOUT_ENTRIES:
+        UNKNOWN_EMAIL_LOCKOUT.pop(next(iter(UNKNOWN_EMAIL_LOCKOUT)))
 
 
 @router.post(
@@ -111,6 +134,7 @@ def login(payload: LoginRequest, db: Session = Depends(get_db)) -> LoginResponse
         )
 
     # 2. Unknown user handling (protect against email enumeration and test lockout)
+    _prune_unknown_lockouts(now)
     state = UNKNOWN_EMAIL_LOCKOUT.setdefault(
         email,
         {"failed_attempts": 0, "locked_until": None},
@@ -135,3 +159,55 @@ def login(payload: LoginRequest, db: Session = Depends(get_db)) -> LoginResponse
         detail="Email or password is incorrect.",
         headers={"WWW-Authenticate": "Bearer"},
     )
+
+
+def _issue_token(user) -> LoginResponse:
+    """Build a signed JWT login response for the given user."""
+    token_expires_seconds = config.JWT_ACCESS_TOKEN_EXPIRE_MINUTES * 60
+    access_token = create_access_token(
+        data={
+            "sub": str(user.id),
+            "email": user.email,
+            "role": user.role,
+            "full_name": user.full_name,
+        },
+        expires_delta=timedelta(seconds=token_expires_seconds),
+    )
+    return LoginResponse(
+        access_token=access_token,
+        expires_in=token_expires_seconds,
+        user=UserSummary(
+            id=user.id,
+            email=user.email,
+            role=UserRole(user.role),
+            full_name=user.full_name,
+        ),
+    )
+
+
+@router.post(
+    "/register",
+    response_model=LoginResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Register a new user account and receive a signed JWT access token",
+    responses={
+        409: {"model": ErrorResponse, "description": "AUTH-003 Email already registered."},
+    },
+)
+def register(payload: RegisterRequest, db: Session = Depends(get_db)) -> LoginResponse:
+    """Create a new active user (default role SALES) and log them in immediately."""
+    email = payload.email.lower().strip()
+
+    if get_user_by_email(db, email):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Email is already registered.",
+        )
+
+    user = create_user(
+        db,
+        email=email,
+        full_name=payload.full_name,
+        password_hash=hash_password(payload.password),
+    )
+    return _issue_token(user)

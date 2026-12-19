@@ -110,13 +110,21 @@ def citation_items(db: Session, briefing_id: UUID) -> list[CitationItem]:
     rows = db.query(Citation).filter(Citation.briefing_id == briefing_id).order_by(Citation.citation_number).all()
     items = []
     for row in rows:
-        source = db.get(PdfText, row.pdf_text_id) if row.pdf_text_id else db.get(CommercialRecord, row.commercial_record_id)
+        if row.source_type == "PDF":
+            source = db.get(PdfText, row.pdf_text_id) if row.pdf_text_id else None
+            source_name = source.file_name if source else "PDF source"
+            page_number = source.page_number if source else None
+        else:
+            source = db.get(CommercialRecord, row.commercial_record_id) if row.commercial_record_id else None
+            source_name = source.source_system if source else "Commercial record"
+            page_number = None
         items.append(CitationItem(
             citation_number=row.citation_number,
             claim_text=row.claim_text,
             source_type=row.source_type,
             source_id=row.pdf_text_id or row.commercial_record_id,
-            page_number=source.page_number if isinstance(source, PdfText) else None,
+            source_name=source_name,
+            page_number=page_number,
             source_excerpt=row.source_excerpt,
             validation_status=row.validation_status,
         ))
