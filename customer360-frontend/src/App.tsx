@@ -4,6 +4,7 @@ import { AccessManagementPage } from './pages/admin/AccessManagementPage';
 import { AuditLogPage } from './pages/admin/AuditLogPage';
 import { CrosswalkReviewPage } from './pages/admin/CrosswalkReviewPage';
 import { ImportPage } from './pages/admin/ImportPage';
+import AccountEvidencePage from './pages/AccountEvidencePage';
 import AccountSearchPage from './pages/AccountSearchPage';
 import BriefingPage from './pages/BriefingPage';
 import { LoginPage } from './pages/LoginPage';
@@ -276,6 +277,23 @@ export default function App() {
                   onSelect={(account) => {
                     setSelectedAccount(account);
                     navigate(`/accounts/${account.id}/briefing`);
+                  }}
+                  onViewEvidence={(account) => {
+                    setSelectedAccount(account);
+                    navigate(`/accounts/${account.id}/evidence`);
+                  }}
+                />
+              }
+            />
+            <Route
+              path="/accounts/:accountId/evidence"
+              element={
+                <AccountEvidencePage
+                  account={selectedAccount ?? undefined}
+                  token={token}
+                  onBack={() => {
+                    setSelectedAccount(null);
+                    navigate('/accounts');
                   }}
                 />
               }

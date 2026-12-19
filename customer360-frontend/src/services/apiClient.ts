@@ -1,7 +1,9 @@
 import type {
+  AccountEvidenceQuery,
   AccountSearchResponse,
   ApiBriefing,
   CitationsResponse,
+  EvidenceListResponse,
   FeedbackPayload,
   FeedbackResponse,
   ImportJobResponse,
@@ -9,6 +11,7 @@ import type {
   RevokeAccessRequest,
   RevokeAccessResponse,
 } from '../types/api';
+import { buildMockAccountEvidenceResponse } from '../data/evidence.mock';
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL ?? '/api/v1';
 const TOKEN_KEY = 'customer360.access_token';
@@ -69,6 +72,33 @@ export const apiClient = {
   searchAccounts(token: string, query = '') {
     return request<AccountSearchResponse>(
       `/accounts/search?q=${encodeURIComponent(query.trim())}`,
+      token,
+    );
+  },
+
+  /**
+   * Truy vấn Evidence (PDF text & commercial records) theo Account theo contract KAN-34.
+   * Luôn gọi API thật; chỉ dùng mock KAN-34 khi DEV và bật VITE_USE_MOCK_EVIDENCE=true.
+   */
+  getAccountEvidence(token: string, accountId: string, params: AccountEvidenceQuery = {}) {
+    if (import.meta.env.DEV && import.meta.env.VITE_USE_MOCK_EVIDENCE === 'true') {
+      return Promise.resolve(buildMockAccountEvidenceResponse(accountId, params));
+    }
+
+    const search = new URLSearchParams();
+    const evidenceType = params.evidence_type ?? 'ALL';
+    search.set('evidence_type', evidenceType);
+    if (evidenceType !== 'PDF') {
+      if (params.source_system?.trim()) search.set('source_system', params.source_system.trim());
+      if (params.record_type) search.set('record_type', params.record_type);
+      if (params.status?.trim()) search.set('status', params.status.trim());
+      if (params.currency) search.set('currency', params.currency);
+    }
+    search.set('limit', String(params.limit ?? 50));
+    search.set('offset', String(params.offset ?? 0));
+
+    return request<EvidenceListResponse>(
+      `/accounts/${encodeURIComponent(accountId)}/evidence?${search.toString()}`,
       token,
     );
   },
