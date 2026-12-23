@@ -278,6 +278,10 @@ export default function App() {
                     setSelectedAccount(account);
                     navigate(`/accounts/${account.id}/briefing`);
                   }}
+                  onViewEvidence={(account) => {
+                    setSelectedAccount(account);
+                    navigate(`/accounts/${account.id}/evidence`);
+                  }}
                 />
               }
             />

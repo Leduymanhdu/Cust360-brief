@@ -1,4 +1,4 @@
-export type UserRole = 'ADMIN' | 'SALES' | 'SERVICE';
+export type UserRole = 'ADMIN' | 'SALES' | 'SERVICE' | 'REVIEWER';
 export type AccountStatus = 'ACTIVE' | 'INACTIVE';
 
 export interface ApiUser {
