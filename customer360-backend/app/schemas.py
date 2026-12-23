@@ -160,6 +160,42 @@ class BriefingCitationsResponse(APIModel):
     citations: list[CitationItem]
 
 
+class EvidenceSourceType(str, Enum):
+    PDF = "PDF"
+    COMMERCIAL = "COMMERCIAL"
+
+
+class EvidenceItem(APIModel):
+    id: UUID = Field(description="Identifier of the underlying source record.")
+    source_type: Literal["PDF", "COMMERCIAL"]
+    source_name: str = Field(
+        description="File name for PDF evidence, source system name for commercial records."
+    )
+    source_id: str = Field(
+        description="Stable source identifier (file hash for PDF, source record ID for commercial)."
+    )
+    page_number: int | None = Field(default=None, description="PDF page number; null for commercial rows.")
+    source_date: date | None = Field(default=None, description="Commercial record date; null for PDF rows.")
+    excerpt: str | None = Field(default=None, description="PDF text or a commercial record summary.")
+    record_type: str | None = None
+    status: str | None = None
+    currency: str | None = None
+    total_amount: Decimal | None = None
+    crosswalk_status: CrosswalkReviewStatus | None = Field(
+        default=None,
+        description="Approved Crosswalk review status backing PDF evidence.",
+    )
+
+
+class EvidenceListResponse(APIModel):
+    account_id: UUID
+    items: list[EvidenceItem]
+    total: int = Field(ge=0, description="Total eligible evidence rows before pagination.")
+    page: int = Field(ge=1)
+    page_size: int = Field(ge=1)
+    has_more: bool = Field(description="True when more evidence rows exist after this page.")
+
+
 class ImportFileKind(str, Enum):
     CSV = "CSV"
     PDF = "PDF"

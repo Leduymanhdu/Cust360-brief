@@ -183,3 +183,41 @@ export interface CrosswalkMapping {
   reviewed_by?: string | null;
   created_at: string;
 }
+
+/** Loại nguồn bằng chứng trả về từ Evidence API. */
+export type EvidenceSourceType = 'PDF' | 'COMMERCIAL';
+
+/**
+ * Một dòng bằng chứng của tài khoản — hoặc văn bản PDF, hoặc bản ghi thương mại.
+ *
+ * Hợp đồng khớp với `EvidenceItem` ở backend:
+ * - source_name: tên file với PDF, tên hệ thống nguồn với bản ghi thương mại.
+ * - page_number: số trang PDF; null với bản ghi thương mại.
+ * - source_date: ngày bản ghi thương mại; null với PDF.
+ * - crosswalk_status: trạng thái Crosswalk (chỉ có với PDF đủ điều kiện).
+ */
+export interface ApiEvidenceItem {
+  id: string;
+  source_type: EvidenceSourceType;
+  source_name: string;
+  source_id: string;
+  page_number: number | null;
+  source_date: string | null;
+  excerpt: string | null;
+  record_type?: string | null;
+  status?: string | null;
+  currency?: string | null;
+  /** Giá trị bản ghi thương mại — backend serialize Decimal thành chuỗi. */
+  total_amount?: string | null;
+  crosswalk_status?: CrosswalkReviewStatus | null;
+}
+
+/** Phản hồi của GET /api/v1/accounts/{account_id}/evidence. */
+export interface EvidenceListResponse {
+  account_id: string;
+  items: ApiEvidenceItem[];
+  total: number;
+  page: number;
+  page_size: number;
+  has_more: boolean;
+}

@@ -6,6 +6,7 @@ import { CrosswalkReviewPage } from './pages/admin/CrosswalkReviewPage';
 import { ImportPage } from './pages/admin/ImportPage';
 import AccountSearchPage from './pages/AccountSearchPage';
 import BriefingPage from './pages/BriefingPage';
+import EvidencePage from './pages/EvidencePage';
 import { LoginPage } from './pages/LoginPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { apiClient, sessionKeys } from './services/apiClient';
@@ -290,6 +291,15 @@ export default function App() {
                     setSelectedAccount(null);
                     navigate('/accounts');
                   }}
+                />
+              }
+            />
+            <Route
+              path="/accounts/:accountId/evidence"
+              element={
+                <EvidencePage
+                  token={token}
+                  accountName={selectedAccount?.legal_name}
                 />
               }
             />
