@@ -1,0 +1,214 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import EvidencePage from './EvidencePage';
+import { apiClient, ApiError } from '../services/apiClient';
+import type { ApiEvidenceItem, EvidenceListResponse } from '../types/api';
+
+const PDF_ITEM: ApiEvidenceItem = {
+  id: 'ev-pdf-1',
+  source_type: 'PDF',
+  source_name: 'abc-vietnam-overview.pdf',
+  source_id: 'hash-approved',
+  page_number: 3,
+  source_date: null,
+  excerpt: 'ABC Vietnam Ltd manufacturing facility overview for 2026.',
+  crosswalk_status: 'APPROVED',
+};
+
+const ORDER_ITEM: ApiEvidenceItem = {
+  id: 'ev-ord-1',
+  source_type: 'COMMERCIAL',
+  source_name: 'Order Management System',
+  source_id: 'ORD-1',
+  page_number: null,
+  source_date: '2026-02-01',
+  excerpt: 'ORDER · CONFIRMED · 1,000,000,000.00 VND',
+  record_type: 'ORDER',
+  status: 'CONFIRMED',
+  currency: 'VND',
+  total_amount: '1000000000.00',
+};
+
+const INELIGIBLE_PDF_ITEM: ApiEvidenceItem = {
+  id: 'ev-pdf-2',
+  source_type: 'PDF',
+  source_name: 'abc-vietnam-pending.pdf',
+  source_id: 'hash-pending',
+  page_number: 1,
+  source_date: null,
+  excerpt: 'Pending crosswalk review must stay hidden.',
+  crosswalk_status: null,
+};
+
+function response(overrides: Partial<EvidenceListResponse> = {}): EvidenceListResponse {
+  return {
+    account_id: 'acc-1',
+    items: [PDF_ITEM, ORDER_ITEM],
+    total: 2,
+    page: 1,
+    page_size: 20,
+    has_more: false,
+    ...overrides,
+  };
+}
+
+function renderPage() {
+  return render(
+    <MemoryRouter initialEntries={['/accounts/acc-1/evidence']}>
+      <Routes>
+        <Route path="/accounts/:accountId/evidence" element={<EvidencePage token="tok" />} />
+      </Routes>
+    </MemoryRouter>,
+  );
+}
+
+describe('EvidencePage flows', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('calls the real evidence endpoint and renders PDF text and commercial records', async () => {
+    const spy = vi.spyOn(apiClient, 'getAccountEvidence').mockResolvedValue(response());
+
+    renderPage();
+
+    const table = await screen.findByRole('table');
+    await waitFor(() => {
+      expect(within(table).getByText('abc-vietnam-overview.pdf')).toBeInTheDocument();
+    });
+    expect(within(table).getByText('Order Management System')).toBeInTheDocument();
+    expect(within(table).getByText('Tài liệu PDF')).toBeInTheDocument();
+    expect(within(table).getByText('Dữ liệu thương mại')).toBeInTheDocument();
+    expect(within(table).getByText('Trang 3')).toBeInTheDocument();
+    expect(within(table).getByText('Crosswalk đã duyệt')).toBeInTheDocument();
+    expect(spy).toHaveBeenCalledWith('tok', 'acc-1', {
+      sourceType: '',
+      recordType: '',
+      page: 1,
+      pageSize: 20,
+    });
+  });
+
+  it('shows a loading state while the request is pending', async () => {
+    let resolveFn: (value: EvidenceListResponse) => void = () => {};
+    const pending = new Promise<EvidenceListResponse>((resolve) => {
+      resolveFn = resolve;
+    });
+    vi.spyOn(apiClient, 'getAccountEvidence').mockReturnValue(pending);
+
+    renderPage();
+
+    expect(screen.getByText(/Đang tải dữ liệu/)).toBeInTheDocument();
+
+    resolveFn(response());
+    await waitFor(() => {
+      expect(screen.getByText('abc-vietnam-overview.pdf')).toBeInTheDocument();
+    });
+  });
+
+  it('shows the empty state when the account has no evidence', async () => {
+    vi.spyOn(apiClient, 'getAccountEvidence').mockResolvedValue(
+      response({ items: [], total: 0, has_more: false }),
+    );
+
+    renderPage();
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(/Tài khoản này chưa có bằng chứng nào phù hợp với bộ lọc\./),
+      ).toBeInTheDocument();
+    });
+  });
+
+  it('shows a 403 permission error when the account is outside the scope', async () => {
+    vi.spyOn(apiClient, 'getAccountEvidence').mockRejectedValue(
+      new ApiError('You do not have access to this account.', 403),
+    );
+
+    renderPage();
+
+    await waitFor(() => {
+      expect(
+        screen.getByText(/Bạn không có quyền truy cập tài khoản này \(HTTP 403\)\./),
+      ).toBeInTheDocument();
+    });
+  });
+
+  it('passes the evidence-type filter through to the API', async () => {
+    const spy = vi.spyOn(apiClient, 'getAccountEvidence').mockResolvedValue(response());
+
+    renderPage();
+    await waitFor(() => expect(spy).toHaveBeenCalled());
+
+    fireEvent.change(screen.getByLabelText('Loại bằng chứng'), { target: { value: 'PDF' } });
+
+    await waitFor(() => {
+      expect(spy).toHaveBeenLastCalledWith('tok', 'acc-1', {
+        sourceType: 'PDF',
+        recordType: '',
+        page: 1,
+        pageSize: 20,
+      });
+    });
+  });
+
+  it('passes pagination through to the API', async () => {
+    const spy = vi
+      .spyOn(apiClient, 'getAccountEvidence')
+      .mockResolvedValue(response({ total: 40, has_more: true }));
+
+    renderPage();
+    await waitFor(() => expect(screen.getByText('abc-vietnam-overview.pdf')).toBeInTheDocument());
+
+    fireEvent.click(screen.getByRole('button', { name: 'Sau' }));
+
+    await waitFor(() => {
+      expect(spy).toHaveBeenLastCalledWith('tok', 'acc-1', {
+        sourceType: '',
+        recordType: '',
+        page: 2,
+        pageSize: 20,
+      });
+    });
+  });
+
+  it('opens the PDF viewer for eligible PDF evidence', async () => {
+    vi.spyOn(apiClient, 'getAccountEvidence').mockResolvedValue(response());
+
+    renderPage();
+    await waitFor(() => expect(screen.getByText('abc-vietnam-overview.pdf')).toBeInTheDocument());
+
+    fireEvent.click(screen.getByRole('button', { name: 'Xem PDF' }));
+
+    const dialog = await screen.findByRole('dialog', { name: 'Trình duyệt PDF' });
+    expect(within(dialog).getByText(/ABC Vietnam Ltd manufacturing facility overview/)).toBeInTheDocument();
+    expect(within(dialog).getByText('Trang 3')).toBeInTheDocument();
+    expect(within(dialog).getByText('Crosswalk đã duyệt')).toBeInTheDocument();
+  });
+
+  it('does not expose ineligible PDF text when Crosswalk is not approved', async () => {
+    vi.spyOn(apiClient, 'getAccountEvidence').mockResolvedValue(
+      response({ items: [INELIGIBLE_PDF_ITEM], total: 1, has_more: false }),
+    );
+
+    renderPage();
+
+    const table = await screen.findByRole('table');
+    await waitFor(() => {
+      expect(within(table).getByText('abc-vietnam-pending.pdf')).toBeInTheDocument();
+    });
+
+    fireEvent.click(within(table).getByRole('button', { name: 'Xem PDF' }));
+
+    const dialog = await screen.findByRole('dialog', { name: 'Trình duyệt PDF' });
+    expect(within(dialog).getByText(/Nguồn không đủ điều kiện/)).toBeInTheDocument();
+    expect(
+      within(table).queryByText('Pending crosswalk review must stay hidden.'),
+    ).not.toBeInTheDocument();
+  });
+});

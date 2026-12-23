@@ -2,6 +2,7 @@ import type {
   AccountSearchResponse,
   ApiBriefing,
   CitationsResponse,
+  EvidenceListResponse,
   FeedbackPayload,
   FeedbackResponse,
   ImportJobResponse,
@@ -22,6 +23,14 @@ export class ApiError extends Error {
     super(message);
     this.name = 'ApiError';
   }
+}
+
+/** Bộ lọc và phân trang cho Evidence API. */
+export interface EvidenceQuery {
+  sourceType?: 'PDF' | 'COMMERCIAL' | '';
+  recordType?: string;
+  page?: number;
+  pageSize?: number;
 }
 
 async function request<T>(
@@ -69,6 +78,26 @@ export const apiClient = {
   searchAccounts(token: string, query = '') {
     return request<AccountSearchResponse>(
       `/accounts/search?q=${encodeURIComponent(query.trim())}`,
+      token,
+    );
+  },
+
+  /**
+   * Lấy bằng chứng của một tài khoản (văn bản PDF + bản ghi thương mại).
+   * GET /api/v1/accounts/{account_id}/evidence — có lọc theo loại nguồn,
+   * loại bản ghi thương mại và phân trang.
+   */
+  getAccountEvidence(token: string, accountId: string, query: EvidenceQuery = {}) {
+    const params = new URLSearchParams();
+    if (query.sourceType) params.set('source_type', query.sourceType);
+    if (query.recordType && query.recordType.trim()) {
+      params.set('record_type', query.recordType.trim());
+    }
+    if (query.page) params.set('page', String(query.page));
+    if (query.pageSize) params.set('page_size', String(query.pageSize));
+    const suffix = params.toString();
+    return request<EvidenceListResponse>(
+      `/accounts/${encodeURIComponent(accountId)}/evidence${suffix ? `?${suffix}` : ''}`,
       token,
     );
   },

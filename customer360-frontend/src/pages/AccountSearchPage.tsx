@@ -21,6 +21,7 @@ export interface AccountSearchPageProps {
   /** Đã chạy ít nhất một lần tìm kiếm (dùng để phân biệt trạng thái rỗng ban đầu). */
   hasSearched: boolean;
   onSelect: (account: ApiAccount) => void;
+  onViewEvidence?: (account: ApiAccount) => void;
 }
 
 const MATCH_BADGE: Record<
@@ -50,6 +51,7 @@ export function AccountSearchPage({
   error,
   hasSearched,
   onSelect,
+  onViewEvidence,
 }: AccountSearchPageProps) {
   const showEmpty =
     hasSearched && !searching && !error && results.length === 0;
@@ -199,7 +201,7 @@ export function AccountSearchPage({
                     </div>
                   ) : null}
 
-                  <div className={styles.cardAction}>
+                  <div className={styles.cardAction} style={{ display: "grid", gap: "8px" }}>
                     <Button
                       variant="secondary"
                       fullWidth
@@ -207,6 +209,15 @@ export function AccountSearchPage({
                     >
                       Mở briefing
                     </Button>
+                    {onViewEvidence ? (
+                      <Button
+                        variant="quiet"
+                        fullWidth
+                        onClick={() => onViewEvidence(account)}
+                      >
+                        Xem Evidence
+                      </Button>
+                    ) : null}
                   </div>
                 </Card>
               );
