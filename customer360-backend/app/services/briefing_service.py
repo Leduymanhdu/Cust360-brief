@@ -3,10 +3,25 @@
 from datetime import datetime, timezone
 from uuid import UUID
 
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
-from app.models import Briefing, Citation, CommercialRecord, PdfText
-from app.schemas import BriefingResponse, BriefingSections, BriefingSection, BriefingStatus, CitationItem
+from app.models import (
+    Briefing,
+    Citation,
+    CommercialRecord,
+    Crosswalk,
+    CrosswalkSourcePdf,
+    PdfText,
+)
+from app.schemas import (
+    BriefingResponse,
+    BriefingSections,
+    BriefingSection,
+    BriefingStatus,
+    CitationItem,
+    CrosswalkReviewStatus,
+)
 
 
 def generate_briefing(db: Session, *, account, site_id: UUID | None, user_id: UUID) -> Briefing:
@@ -19,9 +34,29 @@ def generate_briefing(db: Session, *, account, site_id: UUID | None, user_id: UU
     )
     pdf_pages = (
         db.query(PdfText)
-        .filter(PdfText.account_id == account.id, PdfText.is_usable.is_(True))
-        .order_by(PdfText.extracted_at.desc())
-        .limit(20)
+        .join(
+            CrosswalkSourcePdf,
+            PdfText.crosswalk_source_pdf_id == CrosswalkSourcePdf.id,
+        )
+        .join(
+            Crosswalk,
+            Crosswalk.source_pdf_upload_id == CrosswalkSourcePdf.id,
+        )
+        .filter(
+            PdfText.account_id == account.id,
+            Crosswalk.account_id == account.id,
+            Crosswalk.review_status == CrosswalkReviewStatus.APPROVED.value,
+            PdfText.is_usable.is_(True),
+            PdfText.injection_flag.is_(False),
+            PdfText.extracted_text.isnot(None),
+            func.trim(PdfText.extracted_text) != "",
+        )
+        .order_by(
+            Crosswalk.created_at.desc(),
+            Crosswalk.id.asc(),
+            PdfText.page_number.asc(),
+            PdfText.id.asc(),
+        )
         .all()
     )
 
@@ -33,6 +68,10 @@ def generate_briefing(db: Session, *, account, site_id: UUID | None, user_id: UU
         "service_issues": {"content": "No service issue records are available in the connected database.", "citations": []},
         "suggested_questions_and_gaps": {"content": "Confirm the current decision maker, open service needs, and next commercial milestone.", "citations": []},
     }
+    if not pdf_pages:
+        section_data["account_and_site"]["content"] += (
+            " No usable text from an approved Crosswalk PDF is available."
+        )
     citations: list[Citation] = []
 
     for record in records:

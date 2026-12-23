@@ -8,7 +8,8 @@ import httpx
 
 from app.database import SessionLocal
 from app.main import app
-from app.models import Crosswalk, CrosswalkSourcePdf, User
+from app.models import Crosswalk, CrosswalkSourcePdf, PdfText, User
+from app.services.jwt_service import create_access_token
 from app.services.db_seeder import (
     ACCOUNT_ABC_VIETNAM_ID,
     ADMIN_USER_ID,
@@ -16,6 +17,12 @@ from app.services.db_seeder import (
     SALES_USER_ID,
     seed_initial_data,
 )
+
+try:
+    import pymupdf
+except ImportError:  # pragma: no cover - mirrors the scanners' fitz fallback
+    import fitz as pymupdf
+
 
 with SessionLocal() as _test_db:
     seed_initial_data(_test_db)
@@ -32,6 +39,15 @@ def request(method: str, path: str, **kwargs: Any) -> httpx.Response:
     return asyncio.run(send())
 
 
+def build_text_pdf(text: str) -> bytes:
+    document = pymupdf.open()
+    page = document.new_page()
+    page.insert_text((72, 72), text)
+    payload = document.tobytes()
+    document.close()
+    return payload
+
+
 def login_headers(email: str, password: str) -> dict[str, str]:
     response = request(
         "POST",
@@ -42,6 +58,18 @@ def login_headers(email: str, password: str) -> dict[str, str]:
     return {"Authorization": f"Bearer {response.json()['access_token']}"}
 
 
+def token_headers(user_id: UUID, email: str, role: str, full_name: str) -> dict[str, str]:
+    token = create_access_token(
+        data={
+            "sub": str(user_id),
+            "email": email,
+            "role": role,
+            "full_name": full_name,
+        }
+    )
+    return {"Authorization": f"Bearer {token}"}
+
+
 def upload_pdf(headers: dict[str, str], file_name: str = "account-source.pdf") -> httpx.Response:
     with patch("app.routers.crosswalk.SecurityImportService") as service_factory:
         service_factory.return_value.import_file.return_value = {"decision": "ACCEPT"}
@@ -49,8 +77,63 @@ def upload_pdf(headers: dict[str, str], file_name: str = "account-source.pdf") -
             "POST",
             "/api/v1/crosswalk/pdf",
             headers=headers,
-            files={"file": (file_name, b"%PDF-1.4 test document", "application/pdf")},
+            files={
+                "file": (
+                    file_name,
+                    build_text_pdf("Validated Crosswalk source text."),
+                    "application/pdf",
+                )
+            },
         )
+
+
+def test_crosswalk_mapping_persists_text_pages_with_upload_lineage(
+    tmp_path: Path,
+    monkeypatch,
+) -> None:
+    monkeypatch.setattr("app.routers.crosswalk.config.UPLOAD_DIR", tmp_path / "uploads")
+    sales_headers = token_headers(
+        SALES_USER_ID,
+        "sales@songnhat.com.vn",
+        "SALES",
+        "Nguyen Van A",
+    )
+    uploaded = upload_pdf(sales_headers)
+    assert uploaded.status_code == 201
+    upload_id = UUID(uploaded.json()["upload_id"])
+
+    created = request(
+        "POST",
+        "/api/v1/crosswalk",
+        headers=sales_headers,
+        json={
+            "source_system": f"page-text-test-{uuid4()}",
+            "source_account_id": str(uuid4()),
+            "account_id": str(ACCOUNT_ABC_VIETNAM_ID),
+            "source_pdf_upload_id": str(upload_id),
+        },
+    )
+    assert created.status_code == 201
+    mapping_id = UUID(created.json()["id"])
+
+    try:
+        with SessionLocal() as db:
+            pages = (
+                db.query(PdfText)
+                .filter_by(crosswalk_source_pdf_id=upload_id)
+                .all()
+            )
+            assert len(pages) == 1
+            assert pages[0].account_id == ACCOUNT_ABC_VIETNAM_ID
+            assert pages[0].page_number == 1
+            assert pages[0].is_usable is True
+            assert pages[0].extracted_text == "Validated Crosswalk source text."
+    finally:
+        with SessionLocal() as db:
+            db.query(PdfText).filter_by(crosswalk_source_pdf_id=upload_id).delete()
+            db.query(Crosswalk).filter_by(id=mapping_id).delete()
+            db.query(CrosswalkSourcePdf).filter_by(id=upload_id).delete()
+            db.commit()
 
 
 def test_reviewer_is_seeded_idempotently_and_has_global_account_scope() -> None:
@@ -176,7 +259,7 @@ def test_crosswalk_creation_persists_provenance_and_reviewer(
         )
         assert downloaded.status_code == 200
         assert downloaded.headers["content-type"] == "application/pdf"
-        assert downloaded.content == b"%PDF-1.4 test document"
+        assert downloaded.content.startswith(b"%PDF-")
 
         denied_download = request(
             "GET",
@@ -191,8 +274,21 @@ def test_crosswalk_creation_persists_provenance_and_reviewer(
             assert persisted.reviewed_by == REVIEWER_USER_ID
             assert persisted.source_pdf_upload_id == UUID(upload_id)
             assert persisted.source_pdf_name == uploaded.json()["file_name"]
+            pages = (
+                db.query(PdfText)
+                .filter_by(crosswalk_source_pdf_id=UUID(upload_id))
+                .all()
+            )
+            assert len(pages) == 1
+            assert pages[0].account_id == ACCOUNT_ABC_VIETNAM_ID
+            assert pages[0].page_number == 1
+            assert pages[0].is_usable is True
+            assert pages[0].extracted_text == "Validated Crosswalk source text."
     finally:
         with SessionLocal() as db:
+            db.query(PdfText).filter_by(
+                crosswalk_source_pdf_id=UUID(upload_id)
+            ).delete()
             db.query(Crosswalk).filter_by(id=mapping["id"]).delete()
             db.query(CrosswalkSourcePdf).filter_by(id=upload_id).delete()
             db.commit()
@@ -225,6 +321,9 @@ def test_mapper_cannot_review_own_mapping(tmp_path: Path, monkeypatch) -> None:
     finally:
         with SessionLocal() as db:
             db.query(Crosswalk).filter_by(id=created.json()["id"]).delete()
+            db.query(PdfText).filter_by(
+                crosswalk_source_pdf_id=UUID(uploaded.json()["upload_id"])
+            ).delete()
             db.query(CrosswalkSourcePdf).filter_by(
                 id=uploaded.json()["upload_id"]
             ).delete()
@@ -302,6 +401,9 @@ def test_crosswalk_file_download_rejects_path_outside_storage(
     finally:
         with SessionLocal() as db:
             db.query(Crosswalk).filter_by(id=mapping_id).delete()
+            db.query(PdfText).filter_by(
+                crosswalk_source_pdf_id=UUID(upload_id)
+            ).delete()
             db.query(CrosswalkSourcePdf).filter_by(id=upload_id).delete()
             db.commit()
 

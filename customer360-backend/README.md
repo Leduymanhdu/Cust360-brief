@@ -117,6 +117,14 @@ báo các bảng cần cho authentication/account scope. Với DB legacy, dùng 
 - ADMIN tải/xem PDF nguồn đã gắn với mapping qua
   `GET /api/v1/crosswalk/{crosswalk_id}/pdf`. API chỉ phục vụ file nằm trong
   thư mục Crosswalk, không nhận đường dẫn file từ request.
+- Khi tạo mapping, backend trích xuất text theo từng trang từ PDF đã upload và
+  lưu cùng Account, số trang, checksum và ID upload Crosswalk. PDF không có text
+  chọn được vẫn gắn provenance nhưng trang đó không usable.
+- Briefing chỉ lấy PDF text có liên kết upload rõ ràng tới mapping `APPROVED`,
+  thuộc đúng Account, có text và `is_usable=true`. Mapping `PENDING`/`REJECTED`,
+  PDF không usable và dữ liệu PDF cũ chưa có liên kết upload sẽ bị loại khỏi
+  Briefing/Citation. Nếu không có nguồn đủ điều kiện, Briefing vẫn có đủ sáu
+  section và nêu rõ chưa có text PDF Crosswalk usable được duyệt.
 
 Trên Swagger UI (`/docs`), đăng nhập qua `POST /api/v1/auth/login` và nhập
 Bearer token bằng **Authorize**. Thử lần lượt upload PDF, tạo mapping bằng
