@@ -22,6 +22,10 @@ from app.schemas import (
     UserRole,
 )
 from app.security import check_account_access, require_role
+from app.services.pdf_text_service import (
+    PdfTextExtractionError,
+    extract_crosswalk_pdf_pages,
+)
 from app.services.security_import_service import SecurityImportService
 
 router = APIRouter(prefix="/crosswalk", tags=["Crosswalk"])
@@ -231,7 +235,7 @@ def create_crosswalk_mapping(
     )
     if source_pdf is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Uploaded Crosswalk PDF not found.")
-    _resolve_pdf_path(source_pdf)
+    source_pdf_path = _resolve_pdf_path(source_pdf)
     if (
         db.query(Crosswalk.id)
         .filter(Crosswalk.source_pdf_upload_id == source_pdf.id)
@@ -242,6 +246,19 @@ def create_crosswalk_mapping(
             status_code=status.HTTP_409_CONFLICT,
             detail="This PDF is already attached to a mapping.",
         )
+
+    try:
+        pdf_text_pages = extract_crosswalk_pdf_pages(
+            source_pdf_path,
+            account_id=account.id,
+            source_pdf_id=source_pdf.id,
+            file_name=source_pdf.file_name,
+        )
+    except PdfTextExtractionError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=str(exc),
+        ) from exc
 
     row = Crosswalk(
         source_system=source_system,
@@ -255,6 +272,7 @@ def create_crosswalk_mapping(
         review_status=CrosswalkReviewStatus.PENDING.value,
     )
     db.add(row)
+    db.add_all(pdf_text_pages)
     try:
         db.commit()
     except IntegrityError as exc:

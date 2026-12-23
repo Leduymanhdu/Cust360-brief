@@ -218,12 +218,16 @@ class CommercialRecord(Base):
 
 
 class PdfText(Base):
-    """Extracted, security-screened PDF page text linked to an account."""
+    """Extracted, security-screened PDF page text linked to an account and upload."""
 
     __tablename__ = "pdf_text"
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
     account_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), ForeignKey("accounts.id"), nullable=False)
+    crosswalk_source_pdf_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("crosswalk_source_pdfs.id", ondelete="RESTRICT"),
+    )
     file_name: Mapped[str] = mapped_column(String(500), nullable=False)
     file_hash: Mapped[str] = mapped_column(String(128), nullable=False)
     page_number: Mapped[int | None] = mapped_column(Integer)
