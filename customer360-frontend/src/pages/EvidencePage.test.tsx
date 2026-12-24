@@ -53,9 +53,9 @@ function response(overrides: Partial<EvidenceListResponse> = {}): EvidenceListRe
   };
 }
 
-function renderPage() {
+function renderPage(initialEntry = '/accounts/acc-1/evidence') {
   return render(
-    <MemoryRouter initialEntries={['/accounts/acc-1/evidence']}>
+    <MemoryRouter initialEntries={[initialEntry]}>
       <Routes>
         <Route path="/accounts/:accountId/evidence" element={<EvidencePage token="tok" />} />
       </Routes>
@@ -165,7 +165,7 @@ describe('EvidencePage flows', () => {
     renderPage();
     await waitFor(() => expect(screen.getByText('abc-vietnam-overview.pdf')).toBeInTheDocument());
 
-    fireEvent.click(screen.getByRole('button', { name: 'Sau' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Trang sau' }));
 
     await waitFor(() => {
       expect(spy).toHaveBeenLastCalledWith('tok', 'acc-1', {
@@ -183,7 +183,7 @@ describe('EvidencePage flows', () => {
     renderPage();
     await waitFor(() => expect(screen.getByText('abc-vietnam-overview.pdf')).toBeInTheDocument());
 
-    fireEvent.click(screen.getByRole('button', { name: 'Xem PDF' }));
+    fireEvent.click(screen.getByRole('button', { name: /Xem PDF abc-vietnam-overview\.pdf trang 3/i }));
 
     const dialog = await screen.findByRole('dialog', { name: 'Trình duyệt PDF' });
     expect(within(dialog).getByText(/ABC Vietnam Ltd manufacturing facility overview/)).toBeInTheDocument();
@@ -203,12 +203,72 @@ describe('EvidencePage flows', () => {
       expect(within(table).getByText('abc-vietnam-pending.pdf')).toBeInTheDocument();
     });
 
-    fireEvent.click(within(table).getByRole('button', { name: 'Xem PDF' }));
+    fireEvent.click(within(table).getByRole('button', { name: /Xem PDF abc-vietnam-pending\.pdf trang 1/i }));
 
     const dialog = await screen.findByRole('dialog', { name: 'Trình duyệt PDF' });
     expect(within(dialog).getByText(/Nguồn không đủ điều kiện/)).toBeInTheDocument();
     expect(
       within(table).queryByText('Pending crosswalk review must stay hidden.'),
     ).not.toBeInTheDocument();
+  });
+
+  it('auto-opens the exact PDF evidence matching source_id and source_page from citation link', async () => {
+    const otherPagePdf: ApiEvidenceItem = {
+      ...PDF_ITEM,
+      id: 'ev-pdf-page-1',
+      page_number: 1,
+      excerpt: 'Cover page should not be opened when page 3 is targeted.',
+    };
+    vi.spyOn(apiClient, 'getAccountEvidence').mockResolvedValue(
+      response({ items: [otherPagePdf, PDF_ITEM, ORDER_ITEM], total: 3 }),
+    );
+
+    renderPage('/accounts/acc-1/evidence?type=PDF&source_id=hash-approved&source_page=3');
+
+    const dialog = await screen.findByRole('dialog', { name: 'Trình duyệt PDF' });
+    expect(within(dialog).getByText('abc-vietnam-overview.pdf')).toBeInTheDocument();
+    expect(within(dialog).getByText('Trang 3')).toBeInTheDocument();
+    expect(within(dialog).getByText(/ABC Vietnam Ltd manufacturing facility overview/)).toBeInTheDocument();
+    expect(within(dialog).getByText('Crosswalk đã duyệt')).toBeInTheDocument();
+  });
+
+  it('warns and does not open a wrong source when source_id is missing or inaccessible', async () => {
+    vi.spyOn(apiClient, 'getAccountEvidence').mockResolvedValue(response());
+
+    renderPage('/accounts/acc-1/evidence?type=PDF&source_id=deleted-or-ineligible-id');
+
+    await waitFor(() => {
+      expect(screen.getByText('Không tìm thấy nguồn trích dẫn')).toBeInTheDocument();
+    });
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByText(/deleted-or-ineligible-id/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Xem tất cả bằng chứng' }));
+    await waitFor(() => {
+      expect(screen.queryByText('Không tìm thấy nguồn trích dẫn')).not.toBeInTheDocument();
+    });
+  });
+
+  it('supports Escape key closing the evidence drawer and keeps accessible labels', async () => {
+    vi.spyOn(apiClient, 'getAccountEvidence').mockResolvedValue(response());
+
+    renderPage();
+    await waitFor(() => expect(screen.getByText('abc-vietnam-overview.pdf')).toBeInTheDocument());
+
+    expect(screen.getByLabelText('Loại bằng chứng')).toBeInTheDocument();
+    expect(screen.getByLabelText('Loại bản ghi thương mại')).toBeInTheDocument();
+
+    const trigger = screen.getByRole('button', {
+      name: /Xem PDF abc-vietnam-overview\.pdf trang 3/i,
+    });
+    trigger.focus();
+    fireEvent.click(trigger);
+
+    expect(await screen.findByRole('dialog', { name: 'Trình duyệt PDF' })).toBeInTheDocument();
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
   });
 });

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Alert } from '../components/ui/Alert';
 import { Badge, type BadgeVariant } from '../components/ui/Badge';
@@ -177,6 +177,12 @@ export default function EvidencePage({ token, accountName, onBack }: EvidencePag
   const sourceType = (searchParams.get('type') ?? '') as EvidenceSourceType | '';
   const recordType = searchParams.get('record') ?? '';
   const page = Math.max(1, Number(searchParams.get('page') ?? '1') || 1);
+  const targetSourceId = searchParams.get('source_id') ?? '';
+  const targetSourcePageRaw = searchParams.get('source_page') ?? '';
+  const targetSourcePage =
+    targetSourcePageRaw !== '' && Number.isFinite(Number(targetSourcePageRaw))
+      ? Number(targetSourcePageRaw)
+      : null;
 
   const [data, setData] = useState<EvidenceListResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -184,6 +190,8 @@ export default function EvidencePage({ token, accountName, onBack }: EvidencePag
   const [forbidden, setForbidden] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
   const [selected, setSelected] = useState<ApiEvidenceItem | null>(null);
+  const [targetNotFound, setTargetNotFound] = useState(false);
+  const autoOpenedTargetRef = useRef('');
 
   const updateParams = useCallback(
     (updates: Record<string, string | null>) => {
@@ -199,7 +207,7 @@ export default function EvidencePage({ token, accountName, onBack }: EvidencePag
 
   const handleBack = useCallback(() => {
     if (onBack) onBack();
-    else if (accountId) navigate(`/accounts/${accountId}/briefing`);
+    else if (accountId) navigate(`/accounts/${encodeURIComponent(accountId)}/briefing`);
     else navigate('/accounts');
   }, [onBack, navigate, accountId]);
 
@@ -246,6 +254,37 @@ export default function EvidencePage({ token, accountName, onBack }: EvidencePag
   const items = data?.items ?? [];
   const total = data?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+
+  useEffect(() => {
+    if (!targetSourceId) {
+      setTargetNotFound(false);
+      autoOpenedTargetRef.current = '';
+      return;
+    }
+    if (loading || error || !data) return;
+
+    const targetKey = `${accountId}|${sourceType}|${targetSourceId}|${targetSourcePage ?? ''}|${page}`;
+    if (autoOpenedTargetRef.current === targetKey) return;
+
+    const matches = data.items.filter(
+      (item) =>
+        (item.id === targetSourceId || item.source_id === targetSourceId) &&
+        (!sourceType || item.source_type === sourceType),
+    );
+    const exactMatch =
+      targetSourcePage != null
+        ? matches.find((item) => item.page_number === targetSourcePage) ?? null
+        : matches[0] ?? null;
+
+    autoOpenedTargetRef.current = targetKey;
+    if (exactMatch) {
+      setTargetNotFound(false);
+      setSelected(exactMatch);
+    } else {
+      setSelected(null);
+      setTargetNotFound(true);
+    }
+  }, [accountId, data, error, loading, page, sourceType, targetSourceId, targetSourcePage]);
 
   const columns: TableColumn<ApiEvidenceItem>[] = [
     {
@@ -311,11 +350,25 @@ export default function EvidencePage({ token, accountName, onBack }: EvidencePag
       key: 'action',
       header: 'Chi tiết',
       align: 'right',
-      render: (item) => (
-        <Button size="sm" variant="secondary" onClick={() => setSelected(item)}>
-          {item.source_type === 'PDF' ? 'Xem PDF' : 'Xem bản ghi'}
-        </Button>
-      ),
+      render: (item) => {
+        const targetLabel = `${item.source_name || item.source_id}${
+          item.source_type === 'PDF' && item.page_number != null
+            ? ` trang ${item.page_number}`
+            : ''
+        }`;
+        return (
+          <Button
+            size="sm"
+            variant="secondary"
+            aria-label={
+              item.source_type === 'PDF' ? `Xem PDF ${targetLabel}` : `Xem bản ghi ${targetLabel}`
+            }
+            onClick={() => setSelected(item)}
+          >
+            {item.source_type === 'PDF' ? 'Xem PDF' : 'Xem bản ghi'}
+          </Button>
+        );
+      },
     },
   ];
 
@@ -351,6 +404,25 @@ export default function EvidencePage({ token, accountName, onBack }: EvidencePag
           onChange={(event) => updateParams({ record: event.target.value, page: null })}
         />
       </section>
+
+      {!error && !loading && targetNotFound && targetSourceId ? (
+        <section className={styles.targetAlert}>
+          <Alert variant="warning" title="Không tìm thấy nguồn trích dẫn">
+            Không tìm thấy bằng chứng khớp với mã nguồn &ldquo;{targetSourceId}&rdquo;
+            {targetSourcePage != null ? ` (trang ${targetSourcePage})` : ''} trong phạm vi tài khoản hiện tại.
+            Nguồn có thể không còn đủ điều kiện, bị lọc bỏ hoặc không còn quyền truy cập.
+          </Alert>
+          <div className={styles.errorActions}>
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => updateParams({ source_id: null, source_page: null })}
+            >
+              Xem tất cả bằng chứng
+            </Button>
+          </div>
+        </section>
+      ) : null}
 
       {error ? (
         <section className={styles.errorCard}>
@@ -390,6 +462,7 @@ export default function EvidencePage({ token, accountName, onBack }: EvidencePag
                 <Button
                   size="sm"
                   variant="secondary"
+                  aria-label="Trang trước"
                   disabled={page <= 1}
                   onClick={() => updateParams({ page: page - 1 <= 1 ? null : String(page - 1) })}
                 >
@@ -398,6 +471,7 @@ export default function EvidencePage({ token, accountName, onBack }: EvidencePag
                 <Button
                   size="sm"
                   variant="secondary"
+                  aria-label="Trang sau"
                   disabled={!data?.has_more}
                   onClick={() => updateParams({ page: String(page + 1) })}
                 >
