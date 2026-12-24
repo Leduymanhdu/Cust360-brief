@@ -150,10 +150,15 @@ describe('UX-07 through UX-11 flows', () => {
   });
 
   describe('UX-11 CrosswalkReviewPage', () => {
-    it('documents Crosswalk API dependency and no-auto-merge rule', () => {
-      render(<CrosswalkReviewPage userRole="ADMIN" />);
-      expect(screen.getByText(/chưa triển khai API Crosswalk Review/i)).toBeInTheDocument();
-      expect(screen.getByText(/tuyệt đối không tự động chọn hoặc tự gộp/i)).toBeInTheDocument();
+    it('loads the Crosswalk review list from the API', async () => {
+      vi.spyOn(apiClient, 'getCrosswalkMappings').mockResolvedValue([]);
+
+      render(<CrosswalkReviewPage token="tok" userId="admin-id" userRole="ADMIN" />);
+
+      await waitFor(() => {
+        expect(apiClient.getCrosswalkMappings).toHaveBeenCalledWith('tok');
+      });
+      expect(screen.getByText('Crosswalk mappings')).toBeInTheDocument();
     });
   });
 });

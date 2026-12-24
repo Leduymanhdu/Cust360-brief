@@ -3,6 +3,9 @@ import type {
   AccountSearchResponse,
   ApiBriefing,
   CitationsResponse,
+  CrosswalkMapping,
+  CrosswalkPdfUploadResponse,
+  CrosswalkReviewStatus,
   EvidenceListResponse,
   FeedbackPayload,
   FeedbackResponse,
@@ -59,6 +62,37 @@ async function request<T>(
     throw new ApiError(detail, response.status);
   }
   return payload as T;
+}
+
+async function downloadFile(
+  path: string,
+  token: string,
+  fallbackFilename: string,
+  failureMessage: string,
+): Promise<{ blob: Blob; filename: string }> {
+  const response = await fetch(`${API_BASE}${path}`, {
+    method: 'GET',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!response.ok) {
+    const contentType = response.headers.get('content-type') ?? '';
+    const payload: unknown = contentType.includes('application/json')
+      ? await response.json()
+      : await response.text();
+    const detail =
+      typeof payload === 'object' && payload !== null && 'detail' in payload
+        ? String((payload as { detail: unknown }).detail)
+        : `${failureMessage} (HTTP ${response.status}).`;
+    if (response.status === 401) {
+      sessionStorage.removeItem(TOKEN_KEY);
+      sessionStorage.removeItem(USER_KEY);
+      window.dispatchEvent(new Event('customer360:unauthorized'));
+    }
+    throw new ApiError(detail, response.status);
+  }
+  const disposition = response.headers.get('content-disposition') ?? '';
+  const match = disposition.match(/filename="?([^"]+)"?/i);
+  return { blob: await response.blob(), filename: match?.[1] ?? fallbackFilename };
 }
 
 export const apiClient = {
@@ -119,6 +153,39 @@ export const apiClient = {
     return request<CitationsResponse>(`/briefings/${briefingId}/citations`, token);
   },
 
+  getCrosswalkMappings(token: string) {
+    return request<CrosswalkMapping[]>('/crosswalk', token);
+  },
+
+  uploadCrosswalkPdf(token: string, file: File) {
+    const form = new FormData();
+    form.append('file', file);
+    return request<CrosswalkPdfUploadResponse>('/crosswalk/pdf', token, {
+      method: 'POST',
+      body: form,
+    });
+  },
+
+  reviewCrosswalkMapping(
+    token: string,
+    crosswalkId: string,
+    reviewStatus: Extract<CrosswalkReviewStatus, 'APPROVED' | 'REJECTED'>,
+  ) {
+    return request<CrosswalkMapping>(`/crosswalk/${encodeURIComponent(crosswalkId)}/review`, token, {
+      method: 'PATCH',
+      body: JSON.stringify({ review_status: reviewStatus }),
+    });
+  },
+
+  downloadCrosswalkPdf(token: string, crosswalkId: string) {
+    return downloadFile(
+      `/crosswalk/${encodeURIComponent(crosswalkId)}/pdf`,
+      token,
+      `crosswalk-${crosswalkId}.pdf`,
+      'Tải PDF Crosswalk thất bại',
+    );
+  },
+
   /**
    * Gửi phản hồi/báo cáo sự cố cho một phần của briefing.
    * LƯU Ý: endpoint POST /briefings/{briefing_id}/feedback chưa được backend triển khai,
@@ -146,32 +213,12 @@ export const apiClient = {
    * Hiện backend trả về file PDF bản demo có watermark.
    */
   async exportBriefingPdf(token: string, briefingId: string): Promise<{ blob: Blob; filename: string }> {
-    const response = await fetch(`${API_BASE}/briefings/${briefingId}/export`, {
-      method: 'GET',
-      headers: {
-        Authorization: `Bearer ${token}`,
-      },
-    });
-    if (!response.ok) {
-      const contentType = response.headers.get('content-type') ?? '';
-      const payload: unknown = contentType.includes('application/json')
-        ? await response.json()
-        : await response.text();
-      const detail =
-        typeof payload === 'object' && payload !== null && 'detail' in payload
-          ? String((payload as { detail: unknown }).detail)
-          : `Xuất PDF thất bại (HTTP ${response.status}).`;
-      if (response.status === 401) {
-        sessionStorage.removeItem(TOKEN_KEY);
-        sessionStorage.removeItem(USER_KEY);
-        window.dispatchEvent(new Event('customer360:unauthorized'));
-      }
-      throw new ApiError(detail, response.status);
-    }
-    const disposition = response.headers.get('content-disposition') ?? '';
-    const match = disposition.match(/filename="?([^"]+)"?/i);
-    const filename = match?.[1] ?? `briefing-${briefingId}.pdf`;
-    return { blob: await response.blob(), filename };
+    return downloadFile(
+      `/briefings/${encodeURIComponent(briefingId)}/export`,
+      token,
+      `briefing-${briefingId}.pdf`,
+      'Xuất PDF thất bại',
+    );
   },
 
   /** Thu hồi quyền truy cập Account của một user (Admin). */

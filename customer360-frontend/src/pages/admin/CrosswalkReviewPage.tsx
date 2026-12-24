@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Alert } from '../../components/ui/Alert';
 import { Badge, type BadgeVariant } from '../../components/ui/Badge';
 import { Button } from '../../components/ui/Button';
@@ -6,6 +6,7 @@ import { Card } from '../../components/ui/Card';
 import { Drawer } from '../../components/ui/Drawer';
 import { Modal } from '../../components/ui/Modal';
 import { Table, type TableColumn } from '../../components/ui/Table';
+import { apiClient, ApiError } from '../../services/apiClient';
 import type { CrosswalkMapping, CrosswalkReviewStatus, UserRole } from '../../types/api';
 import styles from './AdminPages.module.css';
 
@@ -15,24 +16,52 @@ const STATUS_META: Record<CrosswalkReviewStatus, { label: string; variant: Badge
   REJECTED: { label: 'Từ chối (REJECTED)', variant: 'error' },
 };
 
-const EXPECTED_CROSSWALK_CONTRACT = `Endpoints cần có từ Backend:
-- GET  /api/v1/steward/crosswalk?status=PENDING
-- POST /api/v1/steward/crosswalk/{id}/approve   { "note": "..." }
-- POST /api/v1/steward/crosswalk/{id}/reject    { "reason": "..." }`;
+interface CrosswalkReviewPageProps {
+  token: string;
+  userId: string;
+  userRole: UserRole;
+}
 
-/**
- * Trang Data Steward Crosswalk Review (UX-11).
- * Phục vụ duyệt/từ chối mapping từ hệ thống nguồn sang Account đích.
- * Quy tắc: Khi có mơ hồ, UI KHÔNG tự chọn hoặc tự merge — bắt buộc người dùng quyết định.
- */
-export function CrosswalkReviewPage({ userRole }: { userRole: UserRole }) {
+function getErrorMessage(error: unknown): string {
+  if (error instanceof ApiError) return error.message;
+  return 'Không thể kết nối tới dịch vụ Crosswalk. Vui lòng thử lại.';
+}
+
+export function CrosswalkReviewPage({
+  token,
+  userId,
+  userRole,
+}: CrosswalkReviewPageProps) {
+  const [mappings, setMappings] = useState<CrosswalkMapping[]>([]);
   const [selectedMapping, setSelectedMapping] = useState<CrosswalkMapping | null>(null);
-  const [decisionAction, setDecisionAction] = useState<'APPROVE' | 'REJECT' | null>(null);
-  const [decisionNote, setDecisionNote] = useState('');
+  const [decisionAction, setDecisionAction] = useState<'APPROVED' | 'REJECTED' | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [downloading, setDownloading] = useState(false);
+  const [error, setError] = useState('');
   const [decisionError, setDecisionError] = useState('');
+  const [downloadError, setDownloadError] = useState('');
 
-  // Chưa có API Crosswalk Review nên danh sách thật luôn rỗng (không dùng dữ liệu khách hàng giả).
-  const mappings: CrosswalkMapping[] = [];
+  const loadMappings = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      setMappings(await apiClient.getCrosswalkMappings(token));
+    } catch (loadError) {
+      setError(getErrorMessage(loadError));
+    } finally {
+      setLoading(false);
+    }
+  }, [token]);
+
+  useEffect(() => {
+    void loadMappings();
+  }, [loadMappings]);
+
+  const pendingCount = useMemo(
+    () => mappings.filter((mapping) => mapping.review_status === 'PENDING').length,
+    [mappings],
+  );
 
   const columns: TableColumn<CrosswalkMapping>[] = [
     { key: 'source_system', header: 'Hệ thống nguồn' },
@@ -47,18 +76,23 @@ export function CrosswalkReviewPage({ userRole }: { userRole: UserRole }) {
       ),
     },
     {
-      key: 'target_account_id',
-      header: 'Account đích dự kiến',
+      key: 'account_id',
+      header: 'Account đích',
       render: (row) => (
         <div>
-          <div>{row.target_account_name || 'Chờ tra cứu Account'}</div>
-          <div className={styles.mono}>{row.target_account_id}</div>
+          <div>{row.account_name || 'Account'}</div>
+          <div className={styles.mono}>{row.account_id}</div>
         </div>
       ),
     },
     {
+      key: 'source_pdf_name',
+      header: 'PDF nguồn',
+      render: (row) => row.source_pdf_name || 'Không có PDF đính kèm',
+    },
+    {
       key: 'review_status',
-      header: 'Trạng thái review',
+      header: 'Trạng thái',
       render: (row) => {
         const meta = STATUS_META[row.review_status];
         return <Badge variant={meta.variant}>{meta.label}</Badge>;
@@ -76,18 +110,59 @@ export function CrosswalkReviewPage({ userRole }: { userRole: UserRole }) {
     },
   ];
 
-  function openConfirm(action: 'APPROVE' | 'REJECT') {
+  const canReview =
+    selectedMapping?.review_status === 'PENDING' &&
+    (userRole === 'ADMIN' || userRole === 'REVIEWER') &&
+    selectedMapping.mapped_by !== userId &&
+    selectedMapping.pdf_uploaded_by !== userId;
+
+  function openConfirm(action: 'APPROVED' | 'REJECTED') {
     setDecisionAction(action);
-    setDecisionNote('');
     setDecisionError('');
   }
 
-  function submitDecision() {
-    if (decisionAction === 'REJECT' && !decisionNote.trim()) {
-      setDecisionError('Vui lòng nhập lý do từ chối mapping.');
-      return;
+  async function submitDecision() {
+    if (!selectedMapping || !decisionAction || submitting) return;
+    setSubmitting(true);
+    setDecisionError('');
+    try {
+      const reviewed = await apiClient.reviewCrosswalkMapping(
+        token,
+        selectedMapping.id,
+        decisionAction,
+      );
+      setMappings((current) =>
+        current.map((mapping) => (mapping.id === reviewed.id ? reviewed : mapping)),
+      );
+      setSelectedMapping(reviewed);
+      setDecisionAction(null);
+    } catch (submitError) {
+      setDecisionError(getErrorMessage(submitError));
+    } finally {
+      setSubmitting(false);
     }
-    setDecisionError('Không thể lưu quyết định vì Backend chưa cung cấp Crosswalk Review API.');
+  }
+
+  async function downloadSourcePdf() {
+    if (!selectedMapping || downloading) return;
+    setDownloading(true);
+    setDownloadError('');
+    try {
+      const { blob, filename } = await apiClient.downloadCrosswalkPdf(
+        token,
+        selectedMapping.id,
+      );
+      const objectUrl = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = objectUrl;
+      anchor.download = filename;
+      anchor.click();
+      URL.revokeObjectURL(objectUrl);
+    } catch (downloadFailure) {
+      setDownloadError(getErrorMessage(downloadFailure));
+    } finally {
+      setDownloading(false);
+    }
   }
 
   return (
@@ -97,34 +172,40 @@ export function CrosswalkReviewPage({ userRole }: { userRole: UserRole }) {
           <p className={styles.eyebrow}>DATA STEWARD · UX-11</p>
           <h1 className={styles.title}>Duyệt Crosswalk Mapping</h1>
           <p className={styles.subtitle}>
-            Rà soát các bản ghi ánh xạ đang chờ (<code>PENDING</code>) giữa mã khách hàng ở hệ thống nguồn và Account chuẩn trong Customer 360.
+            Rà soát mã khách hàng hệ thống nguồn được ánh xạ sang Account chuẩn.
+            Chỉ mapping đang chờ mới có thể được quyết định.
           </p>
         </div>
+        <Button variant="secondary" onClick={() => void loadMappings()} disabled={loading}>
+          Làm mới
+        </Button>
       </header>
 
-      <Alert variant="warning" title="Dependency Backend & Quyền Data Steward">
-        <p style={{ margin: '0 0 8px' }}>
-          Bảng <code>crosswalk</code> đã có trong schema PostgreSQL, nhưng quy trình hiện tại vẫn thao tác qua Excel và Backend <strong>chưa triển khai API Crosswalk Review</strong>.
-          Ngoài ra, vai trò hiện tại của bạn là <code>{userRole}</code>; nhóm cần chốt liệu <code>DATA_STEWARD</code> là role riêng hay permission mở rộng từ role hiện có.
-        </p>
-        <pre className={styles.codeBlock}>{EXPECTED_CROSSWALK_CONTRACT}</pre>
-      </Alert>
+      {error ? <Alert variant="error" title="Không tải được Crosswalk">{error}</Alert> : null}
+      {userRole !== 'ADMIN' && userRole !== 'REVIEWER' ? (
+        <Alert variant="error" title="Không có quyền truy cập">
+          Chỉ ADMIN hoặc REVIEWER được xem và xử lý Crosswalk mapping.
+        </Alert>
+      ) : null}
 
       <Alert variant="info" title="Nguyên tắc xử lý trường hợp mơ hồ">
-        Nếu một mã nguồn khớp nhiều hơn một Account đích hoặc thiếu thông tin định danh, hệ thống sẽ gắn cờ mơ hồ để Data Steward tự kiểm tra và quyết định.{' '}
-        <strong>Giao diện tuyệt đối không tự động chọn hoặc tự gộp (auto-merge) Account.</strong>
+        Khi thiếu thông tin hoặc có khả năng khớp nhiều Account, cần kiểm tra PDF nguồn
+        và tự quyết định. Hệ thống không tự chọn hoặc tự gộp Account.
       </Alert>
 
       <Card>
         <div className={styles.header} style={{ marginBottom: 'var(--space-4)' }}>
-          <h2 className={styles.sectionTitle} style={{ margin: 0 }}>Danh sách Mapping đang chờ duyệt</h2>
-          <Badge variant="warning">PENDING: {mappings.length}</Badge>
+          <h2 className={styles.sectionTitle} style={{ margin: 0 }}>
+            Crosswalk mappings
+          </h2>
+          <Badge variant="warning">Đang chờ: {pendingCount}</Badge>
         </div>
         <Table
           columns={columns}
           data={mappings}
           rowKey={(row) => row.id}
-          emptyMessage="Chưa có bản ghi Crosswalk nào hiển thị (đang chờ Backend triển khai Crosswalk Review API)."
+          loading={loading}
+          emptyMessage="Không có Crosswalk mapping."
         />
       </Card>
 
@@ -132,93 +213,87 @@ export function CrosswalkReviewPage({ userRole }: { userRole: UserRole }) {
         open={selectedMapping != null}
         onClose={() => setSelectedMapping(null)}
         title="Chi tiết Crosswalk Mapping"
-        width="min(480px, 100vw)"
+        width="min(520px, 100vw)"
         footer={
-          selectedMapping?.review_status === 'PENDING' ? (
+          selectedMapping?.review_status === 'PENDING' && canReview ? (
             <>
-              <Button variant="danger" onClick={() => openConfirm('REJECT')}>
-                Từ chối (Reject)
+              <Button variant="danger" onClick={() => openConfirm('REJECTED')}>
+                Từ chối
               </Button>
-              <Button variant="primary" onClick={() => openConfirm('APPROVE')}>
-                Phê duyệt (Approve)
+              <Button variant="primary" onClick={() => openConfirm('APPROVED')}>
+                Phê duyệt
               </Button>
             </>
           ) : (
-            <Button variant="quiet" onClick={() => setSelectedMapping(null)}>Đóng</Button>
+            <Button variant="quiet" onClick={() => setSelectedMapping(null)}>
+              Đóng
+            </Button>
           )
         }
       >
         {selectedMapping ? (
           <>
-            {selectedMapping.is_ambiguous ? (
-              <Alert variant="warning" title="Mapping có dấu hiệu mơ hồ">
-                Cần đối chiếu thủ công mã số thuế và tên pháp lý trước khi phê duyệt. UI không tự chọn thay người dùng.
-              </Alert>
-            ) : null}
             <dl className={styles.facts}>
-              <div>
-                <dt>Hệ thống nguồn</dt>
-                <dd>{selectedMapping.source_system}</dd>
-              </div>
-              <div>
-                <dt>Source Account ID</dt>
-                <dd className={styles.mono}>{selectedMapping.source_account_id}</dd>
-              </div>
-              <div>
-                <dt>Tên tại nguồn</dt>
-                <dd>{selectedMapping.source_account_name || 'Chưa có dữ liệu'}</dd>
-              </div>
-              <div>
-                <dt>Account đích dự kiến</dt>
-                <dd>{selectedMapping.target_account_name || selectedMapping.target_account_id}</dd>
-              </div>
+              <div><dt>Hệ thống nguồn</dt><dd>{selectedMapping.source_system}</dd></div>
+              <div><dt>Source Account ID</dt><dd className={styles.mono}>{selectedMapping.source_account_id}</dd></div>
+              <div><dt>Tên tại nguồn</dt><dd>{selectedMapping.source_account_name || 'Chưa có dữ liệu'}</dd></div>
+              <div><dt>Account đích</dt><dd>{selectedMapping.account_name || selectedMapping.account_id}</dd></div>
+              <div><dt>PDF nguồn</dt><dd>{selectedMapping.source_pdf_name || 'Chưa có PDF'}</dd></div>
+              <div><dt>Người upload PDF</dt><dd className={styles.mono}>{selectedMapping.pdf_uploaded_by || 'Không rõ'}</dd></div>
+              <div><dt>Người tạo mapping</dt><dd className={styles.mono}>{selectedMapping.mapped_by || 'Không rõ'}</dd></div>
               <div>
                 <dt>Trạng thái review</dt>
-                <dd>
-                  <Badge variant={STATUS_META[selectedMapping.review_status].variant}>
-                    {STATUS_META[selectedMapping.review_status].label}
-                  </Badge>
-                </dd>
+                <dd><Badge variant={STATUS_META[selectedMapping.review_status].variant}>{STATUS_META[selectedMapping.review_status].label}</Badge></dd>
               </div>
+              {selectedMapping.reviewed_by ? (
+                <div><dt>Người quyết định</dt><dd className={styles.mono}>{selectedMapping.reviewed_by}</dd></div>
+              ) : null}
+              {selectedMapping.reviewed_at ? (
+                <div><dt>Thời điểm quyết định</dt><dd>{new Date(selectedMapping.reviewed_at).toLocaleString()}</dd></div>
+              ) : null}
             </dl>
+            {selectedMapping.source_pdf_upload_id ? (
+              <Button variant="secondary" onClick={() => void downloadSourcePdf()} disabled={downloading}>
+                {downloading ? 'Đang tải PDF…' : 'Tải PDF nguồn'}
+              </Button>
+            ) : null}
+            {downloadError ? <Alert variant="error">{downloadError}</Alert> : null}
+            {selectedMapping.review_status === 'PENDING' && !canReview ? (
+              <Alert variant="warning">
+                Bạn không thể duyệt mapping do mình tạo hoặc PDF do mình upload.
+              </Alert>
+            ) : null}
           </>
         ) : null}
       </Drawer>
 
       <Modal
         open={decisionAction != null}
-        onClose={() => setDecisionAction(null)}
-        title={decisionAction === 'APPROVE' ? 'Xác nhận phê duyệt mapping' : 'Xác nhận từ chối mapping'}
+        onClose={() => {
+          if (!submitting) setDecisionAction(null);
+        }}
+        title={decisionAction === 'APPROVED' ? 'Xác nhận phê duyệt mapping' : 'Xác nhận từ chối mapping'}
         footer={
           <>
-            <Button variant="quiet" onClick={() => setDecisionAction(null)}>Hủy</Button>
+            <Button variant="quiet" onClick={() => setDecisionAction(null)} disabled={submitting}>
+              Hủy
+            </Button>
             <Button
-              variant={decisionAction === 'APPROVE' ? 'primary' : 'danger'}
-              onClick={submitDecision}
+              variant={decisionAction === 'APPROVED' ? 'primary' : 'danger'}
+              onClick={() => void submitDecision()}
+              disabled={submitting}
             >
-              {decisionAction === 'APPROVE' ? 'Xác nhận Approve' : 'Xác nhận Reject'}
+              {submitting ? 'Đang lưu…' : decisionAction === 'APPROVED' ? 'Xác nhận duyệt' : 'Xác nhận từ chối'}
             </Button>
           </>
         }
       >
         <div className={styles.form}>
           <p style={{ margin: 0 }}>
-            {decisionAction === 'APPROVE'
-              ? 'Xác nhận gán chính thức nguồn dữ liệu này vào Account đích dự kiến.'
-              : 'Từ chối ánh xạ hiện tại và yêu cầu đối soát lại từ nguồn.'}
+            {decisionAction === 'APPROVED'
+              ? 'Mapping sẽ được dùng cho dữ liệu downstream sau khi duyệt.'
+              : 'PDF và mapping bị từ chối sẽ không được dùng cho dữ liệu downstream.'}
           </p>
-          <div>
-            <label className={styles.fieldLabel} htmlFor="crosswalk-note">
-              {decisionAction === 'REJECT' ? 'Lý do từ chối *' : 'Ghi chú (tùy chọn)'}
-            </label>
-            <textarea
-              id="crosswalk-note"
-              rows={3}
-              className={styles.textarea}
-              value={decisionNote}
-              onChange={(e) => setDecisionNote(e.target.value)}
-            />
-          </div>
           {decisionError ? <Alert variant="error">{decisionError}</Alert> : null}
         </div>
       </Modal>

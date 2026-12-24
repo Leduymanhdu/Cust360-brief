@@ -238,7 +238,7 @@ export interface AuditLogEntry {
   created_at: string;
 }
 
-/** Bản ghi Crosswalk mapping (chờ BE triển khai Crosswalk Review API). */
+/** Crosswalk mapping and review provenance returned by the backend. */
 export type CrosswalkReviewStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
 
 export interface CrosswalkMapping {
@@ -246,12 +246,20 @@ export interface CrosswalkMapping {
   source_system: string;
   source_account_id: string;
   source_account_name: string | null;
-  target_account_id: string;
-  target_account_name?: string | null;
-  target_tax_code?: string | null;
-  confidence_note?: string | null;
-  is_ambiguous?: boolean;
+  account_id: string;
+  account_name: string | null;
+  mapped_by: string | null;
+  source_pdf_upload_id: string | null;
+  source_pdf_name: string | null;
+  pdf_uploaded_by: string | null;
   review_status: CrosswalkReviewStatus;
-  reviewed_by?: string | null;
+  reviewed_by: string | null;
+  reviewed_at: string | null;
   created_at: string;
+}
+
+export interface CrosswalkPdfUploadResponse {
+  upload_id: string;
+  file_name: string;
+  review_status: 'PENDING';
 }
