@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
-import { MemoryRouter, Routes, Route } from 'react-router-dom';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { MemoryRouter, Routes, Route, useLocation } from 'react-router-dom';
 import BriefingPage from './BriefingPage';
 import { apiClient, ApiError } from '../services/apiClient';
 import type { ApiAccount, ApiBriefing, ApiCitation } from '../types/api';
@@ -55,6 +55,11 @@ const COMMERCIAL_CITATION: ApiCitation = {
   validation_status: 'VALID',
 };
 
+function EvidenceRouteEcho() {
+  const location = useLocation();
+  return <div data-testid="evidence-route">{`${location.pathname}${location.search}`}</div>;
+}
+
 function renderPage() {
   return render(
     <MemoryRouter initialEntries={['/accounts/acc-1/briefing']}>
@@ -63,6 +68,7 @@ function renderPage() {
           path="/accounts/:accountId/briefing"
           element={<BriefingPage token="tok" account={ACCOUNT} />}
         />
+        <Route path="/accounts/:accountId/evidence" element={<EvidenceRouteEcho />} />
       </Routes>
     </MemoryRouter>,
   );
@@ -139,5 +145,59 @@ describe('BriefingPage flows', () => {
       ).toBeInTheDocument();
     });
     expect(screen.getByRole('alert')).toBeInTheDocument();
+  });
+
+  it('navigates from a valid citation to the matching account evidence URL preserving scope', async () => {
+    vi.spyOn(apiClient, 'generateBriefing').mockResolvedValue({
+      briefing_id: 'b-1',
+      status: 'COMPLETED',
+      message: 'ok',
+    });
+    vi.spyOn(apiClient, 'getBriefing').mockResolvedValue(COMPLETED_BRIEFING);
+    vi.spyOn(apiClient, 'getCitations').mockResolvedValue({
+      briefing_id: 'b-1',
+      citations: [PDF_CITATION],
+    });
+
+    renderPage();
+
+    const openBtn = await screen.findByRole('button', { name: 'Xem nguồn trích dẫn [1]' });
+    fireEvent.click(openBtn);
+
+    const dialog = await screen.findByRole('dialog', { name: 'Nguồn bằng chứng' });
+    expect(within(dialog).getByText('ABC_Vietnam_overview.pdf')).toBeInTheDocument();
+    expect(within(dialog).getByText('Trang 3')).toBeInTheDocument();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Mở bằng chứng' }));
+
+    const routeEcho = await screen.findByTestId('evidence-route');
+    expect(routeEcho.textContent).toBe(
+      '/accounts/acc-1/evidence?type=PDF&source_id=pdf-text-001&source_page=3',
+    );
+  });
+
+  it('does not offer direct evidence open for INVALID citations', async () => {
+    const invalidCitation: ApiCitation = {
+      ...PDF_CITATION,
+      validation_status: 'INVALID',
+    };
+    vi.spyOn(apiClient, 'generateBriefing').mockResolvedValue({
+      briefing_id: 'b-1',
+      status: 'COMPLETED',
+      message: 'ok',
+    });
+    vi.spyOn(apiClient, 'getBriefing').mockResolvedValue(COMPLETED_BRIEFING);
+    vi.spyOn(apiClient, 'getCitations').mockResolvedValue({
+      briefing_id: 'b-1',
+      citations: [invalidCitation],
+    });
+
+    renderPage();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Xem nguồn trích dẫn [1]' }));
+
+    const dialog = await screen.findByRole('dialog', { name: 'Nguồn bằng chứng' });
+    expect(within(dialog).getByText('Trích dẫn không hợp lệ')).toBeInTheDocument();
+    expect(within(dialog).queryByRole('button', { name: 'Mở bằng chứng' })).not.toBeInTheDocument();
   });
 });

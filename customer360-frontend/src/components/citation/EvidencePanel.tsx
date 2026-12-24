@@ -33,6 +33,8 @@ export interface EvidencePanelProps {
   error?: string;
   /** Thử tải lại nguồn. */
   onRetry?: () => void;
+  /** Mở đúng nguồn bằng chứng này trong trang Bằng chứng của tài khoản. */
+  onOpenEvidence?: (citation: ApiCitation) => void;
 }
 
 function formatSourceDate(value: string): string {
@@ -56,8 +58,14 @@ export function EvidencePanel({
   loading = false,
   error,
   onRetry,
+  onOpenEvidence,
 }: EvidencePanelProps) {
   const number = citationNumber ?? (citation ? citation.citation_number : null);
+  const isIneligible =
+    citation?.validation_status === 'INVALID' || citation?.validation_status === 'REJECTED';
+  const canOpenEvidence = Boolean(
+    !loading && !error && citation?.source_id && !isIneligible && onOpenEvidence,
+  );
 
   return (
     <Drawer
@@ -66,9 +74,16 @@ export function EvidencePanel({
       title="Nguồn bằng chứng"
       width="min(440px, 100vw)"
       footer={
-        <Button variant="quiet" onClick={onClose}>
-          Đóng
-        </Button>
+        <>
+          {canOpenEvidence && citation && onOpenEvidence ? (
+            <Button variant="primary" onClick={() => onOpenEvidence(citation)}>
+              Mở bằng chứng
+            </Button>
+          ) : null}
+          <Button variant="quiet" onClick={onClose}>
+            Đóng
+          </Button>
+        </>
       }
     >
       {loading ? (
@@ -139,15 +154,20 @@ export function EvidencePanel({
             )}
           </div>
 
-          {(citation.validation_status === 'INVALID' ||
-            citation.validation_status === 'REJECTED') && (
+          {!citation.source_id && !isIneligible ? (
+            <Alert variant="warning" title="Thiếu mã nguồn">
+              Trích dẫn này không có mã nguồn nên không thể mở trực tiếp trong trang Bằng chứng tài khoản.
+            </Alert>
+          ) : null}
+
+          {isIneligible && (
             <Alert
               variant={citation.validation_status === 'INVALID' ? 'error' : 'warning'}
               title={citation.validation_status === 'INVALID' ? 'Trích dẫn không hợp lệ' : 'Trích dẫn bị từ chối'}
             >
               {citation.validation_status === 'INVALID'
-                ? 'Nguồn không khớp với câu khẳng định trong briefing. Không nên sử dụng trích dẫn này.'
-                : 'Nguồn đã bị từ chối trong quá trình kiểm chứng. Cần rà soát lại trước khi sử dụng.'}
+                ? 'Nguồn không khớp với câu khẳng định trong briefing hoặc không đủ điều kiện hiển thị. Không thể mở trực tiếp như bằng chứng đã xác minh.'
+                : 'Nguồn đã bị từ chối trong quá trình kiểm chứng. Cần rà soát lại trước khi sử dụng và không mở trực tiếp từ trích dẫn này.'}
             </Alert>
           )}
         </>

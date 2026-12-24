@@ -249,7 +249,9 @@ export default function BriefingPage({
             {resolvedAccountId ? (
               <Button
                 variant="secondary"
-                onClick={() => navigate(`/accounts/${resolvedAccountId}/evidence`)}
+                onClick={() =>
+                  navigate(`/accounts/${encodeURIComponent(resolvedAccountId)}/evidence`)
+                }
               >
                 Bằng chứng tài khoản
               </Button>
@@ -409,7 +411,14 @@ export default function BriefingPage({
                 <ol className="citation-list">
                   {citations.map((citation) => (
                     <li key={citation.citation_number}>
-                      <div><CitationBadge citationNumber={citation.citation_number} citation={citation} onSelect={setSelectedCitation} /></div>
+                      <div>
+                        <CitationBadge
+                          citationNumber={citation.citation_number}
+                          citation={citation}
+                          isLoading={citationsLoading}
+                          onSelect={setSelectedCitation}
+                        />
+                      </div>
                       <div>
                         <strong>{citation.claim_text}</strong>
                         <p>{citation.source_excerpt || 'Không có đoạn trích nguồn.'}</p>
@@ -425,6 +434,7 @@ export default function BriefingPage({
                           <button
                             className="text-button"
                             type="button"
+                            aria-label={`Xem nguồn trích dẫn [${citation.citation_number}]`}
                             onClick={() => setSelectedCitation(citation.citation_number)}
                           >
                             Xem nguồn
@@ -462,6 +472,21 @@ export default function BriefingPage({
         loading={citationsLoading}
         error={citationError || undefined}
         onRetry={reload}
+        onOpenEvidence={
+          resolvedAccountId
+            ? (citation) => {
+                const params = new URLSearchParams();
+                params.set('type', citation.source_type);
+                params.set('source_id', citation.source_id);
+                if (citation.source_type === 'PDF' && citation.page_number != null) {
+                  params.set('source_page', String(citation.page_number));
+                }
+                navigate(
+                  `/accounts/${encodeURIComponent(resolvedAccountId)}/evidence?${params.toString()}`,
+                );
+              }
+            : undefined
+        }
       />
 
       <FeedbackForm
