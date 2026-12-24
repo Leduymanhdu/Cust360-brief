@@ -230,6 +230,10 @@ search, Evidence thành công, account ngoài scope (`403`) và request không t
 - `PATCH /api/v1/crosswalk/{crosswalk_id}/review` cho ADMIN/REVIEWER chuyển
   mapping đang `PENDING` sang `APPROVED` hoặc `REJECTED` và lưu reviewer.
   Người tạo không thể tự review mapping của mình.
+- Briefing chỉ đưa PDF text theo trang vào phần tổng quan khi PDF thuộc đúng
+  Account, `is_usable=true` và `source_pdf_name` khớp mapping Crosswalk
+  `APPROVED`. Mỗi trang có trích dẫn riêng; các phần còn lại chỉ dùng dữ liệu
+  nghiệp vụ đã kết nối hoặc nêu rõ khi dữ liệu chưa có.
 
 ## Security validation khi import
 

@@ -3,9 +3,10 @@
 from datetime import datetime, timezone
 from uuid import UUID
 
+from sqlalchemy import exists
 from sqlalchemy.orm import Session
 
-from app.models import Briefing, Citation, CommercialRecord, PdfText
+from app.models import Briefing, Citation, CommercialRecord, Crosswalk, PdfText
 from app.schemas import BriefingResponse, BriefingSections, BriefingSection, BriefingStatus, CitationItem
 
 
@@ -17,11 +18,19 @@ def generate_briefing(db: Session, *, account, site_id: UUID | None, user_id: UU
         .limit(20)
         .all()
     )
+    approved_pdf_mapping = exists().where(
+        Crosswalk.account_id == PdfText.account_id,
+        Crosswalk.source_pdf_name == PdfText.file_name,
+        Crosswalk.review_status == "APPROVED",
+    )
     pdf_pages = (
         db.query(PdfText)
-        .filter(PdfText.account_id == account.id, PdfText.is_usable.is_(True))
+        .filter(
+            PdfText.account_id == account.id,
+            PdfText.is_usable.is_(True),
+            approved_pdf_mapping,
+        )
         .order_by(PdfText.extracted_at.desc())
-        .limit(20)
         .all()
     )
 
@@ -31,7 +40,10 @@ def generate_briefing(db: Session, *, account, site_id: UUID | None, user_id: UU
         "recent_interactions": {"content": "No interaction records are available in the connected database.", "citations": []},
         "commercial_facts": {"content": "No commercial records are available.", "citations": []},
         "service_issues": {"content": "No service issue records are available in the connected database.", "citations": []},
-        "suggested_questions_and_gaps": {"content": "Confirm the current decision maker, open service needs, and next commercial milestone.", "citations": []},
+        "suggested_questions_and_gaps": {
+            "content": "No structured contact, interaction, or service data is available. Confirm the current decision maker, open service needs, and next commercial milestone.",
+            "citations": [],
+        },
     }
     citations: list[Citation] = []
 
@@ -69,6 +81,20 @@ def generate_briefing(db: Session, *, account, site_id: UUID | None, user_id: UU
             validation_status="VALID",
         ))
         section_data["account_and_site"]["citations"].append(number)
+
+    if any(page.extracted_text and page.extracted_text.strip() for page in pdf_pages):
+        page_count = sum(
+            1 for page in pdf_pages if page.extracted_text and page.extracted_text.strip()
+        )
+        document_count = len({
+            page.file_name
+            for page in pdf_pages
+            if page.extracted_text and page.extracted_text.strip()
+        })
+        section_data["account_and_site"]["content"] += (
+            f" Approved Crosswalk documents provide usable text for {page_count} "
+            f"pages across {document_count} PDF file(s)."
+        )
 
     briefing = Briefing(
         account_id=account.id,

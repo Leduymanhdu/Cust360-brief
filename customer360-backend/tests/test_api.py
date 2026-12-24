@@ -14,7 +14,16 @@ from sqlalchemy.exc import OperationalError
 import app.main as main_module
 from app import config
 from app.main import app
-from app.models import Account, CommercialRecord, ImportJob, PdfText, UserAccountAccess
+from app.models import (
+    Account,
+    Briefing,
+    Citation,
+    CommercialRecord,
+    Crosswalk,
+    ImportJob,
+    PdfText,
+    UserAccountAccess,
+)
 from app.routers import admin as admin_router
 from app.mock_data import (
     ACCOUNT_ABC_VIETNAM_ID,
@@ -224,6 +233,232 @@ def test_generate_briefing_returns_accepted_and_can_be_retrieved() -> None:
     )
     assert briefing.status_code == 200
     assert briefing.json()["status"] == "COMPLETED"
+
+
+def test_briefing_includes_only_usable_pdf_pages_with_approved_account_crosswalk() -> None:
+    suffix = str(uuid4())
+    approved_file = f"approved-{suffix}.pdf"
+    second_approved_file = f"second-approved-{suffix}.pdf"
+    pending_file = f"pending-{suffix}.pdf"
+    rejected_file = f"rejected-{suffix}.pdf"
+    unusable_file = f"unusable-{suffix}.pdf"
+    other_account_file = f"other-account-{suffix}.pdf"
+    crosswalk_rows = [
+        Crosswalk(
+            source_system=f"briefing-test-{suffix}",
+            source_account_id=f"source-{index}-{suffix}",
+            account_id=ACCOUNT_ABC_VIETNAM_ID,
+            source_pdf_name=file_name,
+            review_status=status,
+        )
+        for index, (status, file_name) in enumerate((
+            ("APPROVED", approved_file),
+            ("APPROVED", second_approved_file),
+            ("PENDING", pending_file),
+            ("REJECTED", rejected_file),
+            ("APPROVED", unusable_file),
+            ("APPROVED", other_account_file),
+        ))
+    ]
+    pdf_pages = [
+        PdfText(
+            id=uuid4(),
+            account_id=ACCOUNT_ABC_VIETNAM_ID,
+            file_name=approved_file,
+            file_hash=f"{'a' * 120}{index:08d}",
+            page_number=index,
+            extracted_text=f"Approved text page {index}.",
+            is_usable=True,
+        )
+        for index in (1, 2)
+    ] + [
+        PdfText(
+            id=uuid4(),
+            account_id=ACCOUNT_ABC_VIETNAM_ID,
+            file_name=second_approved_file,
+            file_hash="b" * 128,
+            page_number=1,
+            extracted_text="Another approved document page.",
+            is_usable=True,
+        ),
+        PdfText(
+            id=uuid4(),
+            account_id=ACCOUNT_ABC_VIETNAM_ID,
+            file_name=pending_file,
+            file_hash="c" * 128,
+            page_number=1,
+            extracted_text="Pending document text.",
+            is_usable=True,
+        ),
+        PdfText(
+            id=uuid4(),
+            account_id=ACCOUNT_ABC_VIETNAM_ID,
+            file_name=rejected_file,
+            file_hash="d" * 128,
+            page_number=1,
+            extracted_text="Rejected document text.",
+            is_usable=True,
+        ),
+        PdfText(
+            id=uuid4(),
+            account_id=ACCOUNT_ABC_VIETNAM_ID,
+            file_name=unusable_file,
+            file_hash="e" * 128,
+            page_number=1,
+            extracted_text="Unusable document text.",
+            is_usable=False,
+        ),
+        PdfText(
+            id=uuid4(),
+            account_id=ACCOUNT_RESTRICTED_ID,
+            file_name=other_account_file,
+            file_hash="f" * 128,
+            page_number=1,
+            extracted_text="Another account's document text.",
+            is_usable=True,
+        ),
+    ]
+    briefing_id: UUID | None = None
+
+    with SessionLocal() as db:
+        db.add_all([*crosswalk_rows, *pdf_pages])
+        db.commit()
+
+    try:
+        generated = request(
+            "POST",
+            "/api/v1/briefings/generate",
+            headers=SALES_HEADERS,
+            json={"account_id": str(ACCOUNT_ABC_VIETNAM_ID)},
+        )
+        assert generated.status_code == 200
+        briefing_id = UUID(generated.json()["briefing_id"])
+
+        briefing_response = request(
+            "GET",
+            f"/api/v1/briefings/{briefing_id}",
+            headers=SALES_HEADERS,
+        )
+        assert briefing_response.status_code == 200
+        briefing = briefing_response.json()
+        assert set(briefing["sections"]) == {
+            "account_and_site",
+            "contacts_and_roles",
+            "recent_interactions",
+            "commercial_facts",
+            "service_issues",
+            "suggested_questions_and_gaps",
+        }
+        assert "3 pages across 2 PDF file(s)" in briefing["sections"]["account_and_site"]["content"]
+        assert "No contact records" in briefing["sections"]["contacts_and_roles"]["content"]
+        assert "No interaction records" in briefing["sections"]["recent_interactions"]["content"]
+        assert "No service issue records" in briefing["sections"]["service_issues"]["content"]
+        for section_key in (
+            "contacts_and_roles",
+            "recent_interactions",
+            "commercial_facts",
+            "service_issues",
+        ):
+            assert "Approved text page" not in briefing["sections"][section_key]["content"]
+            assert "Another approved document page" not in briefing["sections"][section_key]["content"]
+
+        citations_response = request(
+            "GET",
+            f"/api/v1/briefings/{briefing_id}/citations",
+            headers=SALES_HEADERS,
+        )
+        assert citations_response.status_code == 200
+        pdf_citations = [
+            item for item in citations_response.json()["citations"]
+            if item["source_type"] == "PDF"
+        ]
+        assert {(item["source_name"], item["page_number"]) for item in pdf_citations} == {
+            (approved_file, 1),
+            (approved_file, 2),
+            (second_approved_file, 1),
+        }
+        assert {item["source_excerpt"] for item in pdf_citations} == {
+            "Approved text page 1.",
+            "Approved text page 2.",
+            "Another approved document page.",
+        }
+    finally:
+        with SessionLocal() as db:
+            if briefing_id is not None:
+                db.query(Citation).filter(Citation.briefing_id == briefing_id).delete(
+                    synchronize_session=False
+                )
+                db.query(Briefing).filter(Briefing.id == briefing_id).delete(
+                    synchronize_session=False
+                )
+            db.query(PdfText).filter(
+                PdfText.id.in_([page.id for page in pdf_pages])
+            ).delete(synchronize_session=False)
+            db.query(Crosswalk).filter(
+                Crosswalk.id.in_([mapping.id for mapping in crosswalk_rows])
+            ).delete(synchronize_session=False)
+            db.commit()
+
+
+def test_briefing_without_approved_pdf_keeps_all_sections_and_no_pdf_citations() -> None:
+    account_id = uuid4()
+    with SessionLocal() as db:
+        db.add(
+            Account(
+                id=account_id,
+                legal_name="Briefing empty PDF test account",
+                status="ACTIVE",
+            )
+        )
+        db.add(UserAccountAccess(user_id=SALES_USER_ID, account_id=account_id))
+        db.commit()
+
+    briefing_id: UUID | None = None
+    try:
+        generated = request(
+            "POST",
+            "/api/v1/briefings/generate",
+            headers=SALES_HEADERS,
+            json={"account_id": str(account_id)},
+        )
+        assert generated.status_code == 200
+        briefing_id = UUID(generated.json()["briefing_id"])
+
+        briefing_response = request(
+            "GET",
+            f"/api/v1/briefings/{briefing_id}",
+            headers=SALES_HEADERS,
+        )
+        assert briefing_response.status_code == 200
+        sections = briefing_response.json()["sections"]
+        assert len(sections) == 6
+        assert "Briefing empty PDF test account" in sections["account_and_site"]["content"]
+        assert "No commercial records" in sections["commercial_facts"]["content"]
+        assert "No structured contact" in sections["suggested_questions_and_gaps"]["content"]
+
+        citations_response = request(
+            "GET",
+            f"/api/v1/briefings/{briefing_id}/citations",
+            headers=SALES_HEADERS,
+        )
+        assert citations_response.status_code == 200
+        assert citations_response.json()["citations"] == []
+    finally:
+        with SessionLocal() as db:
+            if briefing_id is not None:
+                db.query(Citation).filter(Citation.briefing_id == briefing_id).delete(
+                    synchronize_session=False
+                )
+                db.query(Briefing).filter(Briefing.id == briefing_id).delete(
+                    synchronize_session=False
+                )
+            db.query(UserAccountAccess).filter(
+                UserAccountAccess.account_id == account_id
+            ).delete(synchronize_session=False)
+            db.query(Account).filter(Account.id == account_id).delete(
+                synchronize_session=False
+            )
+            db.commit()
 
 
 def test_account_scope_blocks_cross_account_access() -> None:
