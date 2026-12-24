@@ -380,7 +380,7 @@ def review_crosswalk_mapping(
                 Crosswalk.reviewed_by: user["db_user"].id,
                 Crosswalk.reviewed_at: datetime.now(timezone.utc),
             },
-            synchronize_session=False,
+            synchronize_session="fetch",
         )
     )
     if updated != 1:
