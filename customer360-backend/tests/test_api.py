@@ -163,7 +163,18 @@ def test_briefing_citations_and_pdf_export() -> None:
         headers=SALES_HEADERS,
     )
     assert citations.status_code == 200
-    assert citations.json()["citations"] == []
+    # After Issue 11: seeded data exists so citations is non-empty
+    body = citations.json()
+    assert body["briefing_id"] == briefing_id
+    assert isinstance(body["citations"], list)
+    # Each citation must carry the full source trace fields (AC1)
+    for c in body["citations"]:
+        assert "citation_number" in c
+        assert "claim_text" in c
+        assert c["source_type"] in ("PDF", "COMMERCIAL")
+        assert "source_id" in c
+        assert "source_name" in c
+        assert "validation_status" in c
 
     export = request(
         "GET",

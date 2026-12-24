@@ -7,23 +7,32 @@ from sqlalchemy.orm import Session
 
 from app.models import Briefing, Citation, CommercialRecord, PdfText
 from app.schemas import BriefingResponse, BriefingSections, BriefingSection, BriefingStatus, CitationItem
+from app.services.citation_validator import (
+    filter_valid_commercial_sources,
+    filter_valid_pdf_sources,
+)
 
 
 def generate_briefing(db: Session, *, account, site_id: UUID | None, user_id: UUID) -> Briefing:
-    records = (
+    # Fetch candidate records — validation filters out ineligible ones (AC3)
+    all_records = (
         db.query(CommercialRecord)
         .filter(CommercialRecord.account_id == account.id)
         .order_by(CommercialRecord.record_date.desc())
         .limit(20)
         .all()
     )
-    pdf_pages = (
+    all_pdf_pages = (
         db.query(PdfText)
-        .filter(PdfText.account_id == account.id, PdfText.is_usable.is_(True))
+        .filter(PdfText.account_id == account.id)
         .order_by(PdfText.extracted_at.desc())
         .limit(20)
         .all()
     )
+
+    # AC3: only use sources that pass validation
+    valid_records = filter_valid_commercial_sources(db, account.id, all_records)
+    valid_pdf_pages = filter_valid_pdf_sources(db, account.id, all_pdf_pages)
 
     section_data: dict[str, dict] = {
         "account_and_site": {"content": f"{account.legal_name}; industry: {account.industry or 'not provided'}.", "citations": []},
@@ -35,7 +44,7 @@ def generate_briefing(db: Session, *, account, site_id: UUID | None, user_id: UU
     }
     citations: list[Citation] = []
 
-    for record in records:
+    for record, _v in valid_records:
         number = len(citations) + 1
         claim = f"{record.record_type.title()} {record.status.lower()}: {record.total_amount:,.2f} {record.currency} ({record.record_date.isoformat()})."
         citations.append(Citation(
@@ -47,15 +56,15 @@ def generate_briefing(db: Session, *, account, site_id: UUID | None, user_id: UU
             validation_status="VALID",
         ))
         section_data["commercial_facts"]["citations"].append(number)
-    if records:
+    if valid_records:
         totals: dict[str, float] = {}
-        for record in records:
+        for record, _v in valid_records:
             if record.status.upper() in {"CONFIRMED", "COMPLETED", "CLOSED", "ACTIVE"}:
                 totals[record.currency] = totals.get(record.currency, 0.0) + float(record.total_amount)
-        summary = "; ".join(f"{currency} {amount:,.2f}" for currency, amount in sorted(totals.items())) or f"{len(records)} commercial records found."
-        section_data["commercial_facts"]["content"] = f"{len(records)} recent records. Confirmed-value summary: {summary}."
+        summary = "; ".join(f"{currency} {amount:,.2f}" for currency, amount in sorted(totals.items())) or f"{len(valid_records)} commercial records found."
+        section_data["commercial_facts"]["content"] = f"{len(valid_records)} recent records. Confirmed-value summary: {summary}."
 
-    for page in pdf_pages:
+    for page, _v in valid_pdf_pages:
         if not page.extracted_text:
             continue
         number = len(citations) + 1
