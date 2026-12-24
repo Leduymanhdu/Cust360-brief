@@ -153,6 +153,15 @@ class CitationItem(APIModel):
     page_number: int | None = None
     source_excerpt: str | None = None
     validation_status: Literal["PENDING", "VALID", "INVALID", "REJECTED"]
+    # Issue 12 — AC7: extended traceability fields
+    file_hash: str | None = Field(
+        default=None,
+        description="SHA-256 or MD5 hash of the source PDF file, for content-level traceability.",
+    )
+    crosswalk_id: UUID | None = Field(
+        default=None,
+        description="Crosswalk mapping ID linking this PDF source to its external source system.",
+    )
 
 
 class BriefingCitationsResponse(APIModel):
