@@ -245,9 +245,19 @@ export default function BriefingPage({
               Mã số thuế: {account?.tax_code || 'Chưa có'} · Ngành: {account?.industry || 'Chưa có'}
             </p>
           </div>
-          {briefing?.status === 'COMPLETED' ? (
-            <ExportPDFButton briefingId={briefing.briefing_id} token={token} />
-          ) : null}
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center' }} className="briefing-screen-only">
+            {resolvedAccountId ? (
+              <Button
+                variant="secondary"
+                onClick={() => navigate(`/accounts/${encodeURIComponent(resolvedAccountId)}/evidence`)}
+              >
+                Xem bằng chứng
+              </Button>
+            ) : null}
+            {briefing?.status === 'COMPLETED' ? (
+              <ExportPDFButton briefingId={briefing.briefing_id} token={token} />
+            ) : null}
+          </div>
         </div>
       </header>
 

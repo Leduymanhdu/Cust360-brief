@@ -1,7 +1,9 @@
 import type {
+  AccountEvidenceQuery,
   AccountSearchResponse,
   ApiBriefing,
   CitationsResponse,
+  EvidenceListResponse,
   FeedbackPayload,
   FeedbackResponse,
   ImportJobResponse,
@@ -9,6 +11,10 @@ import type {
   RevokeAccessRequest,
   RevokeAccessResponse,
 } from '../types/api';
+import {
+  buildMockAccountEvidenceResponse,
+  isEvidenceMockEnabled,
+} from '../data/evidence.mock';
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL ?? '/api/v1';
 const TOKEN_KEY = 'customer360.access_token';
@@ -69,6 +75,40 @@ export const apiClient = {
   searchAccounts(token: string, query = '') {
     return request<AccountSearchResponse>(
       `/accounts/search?q=${encodeURIComponent(query.trim())}`,
+      token,
+    );
+  },
+
+  /**
+   * Lấy danh sách bằng chứng (PDF đã duyệt + bản ghi thương mại) của một tài khoản.
+   * Gọi GET /api/v1/accounts/{account_id}/evidence với bộ lọc và limit/offset.
+   * Chỉ dùng mock khi chạy development và bật rõ ràng VITE_USE_MOCK_EVIDENCE=true.
+   */
+  getAccountEvidence(
+    token: string,
+    accountId: string,
+    params: AccountEvidenceQuery = {},
+  ): Promise<EvidenceListResponse> {
+    if (isEvidenceMockEnabled()) {
+      return Promise.resolve(buildMockAccountEvidenceResponse(accountId, params));
+    }
+
+    const query = new URLSearchParams();
+    if (params.evidence_type && params.evidence_type !== 'ALL') {
+      query.set('evidence_type', params.evidence_type);
+    }
+    const sourceSystem = params.source_system?.trim();
+    if (sourceSystem) query.set('source_system', sourceSystem);
+    if (params.record_type) query.set('record_type', params.record_type);
+    const status = params.status?.trim();
+    if (status) query.set('status', status);
+    if (params.currency) query.set('currency', params.currency);
+    if (params.limit != null) query.set('limit', String(params.limit));
+    if (params.offset != null) query.set('offset', String(params.offset));
+
+    const suffix = query.toString();
+    return request<EvidenceListResponse>(
+      `/accounts/${encodeURIComponent(accountId)}/evidence${suffix ? `?${suffix}` : ''}`,
       token,
     );
   },

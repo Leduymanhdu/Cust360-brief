@@ -166,8 +166,83 @@ export interface AuditLogEntry {
   created_at: string;
 }
 
-/** Bản ghi Crosswalk mapping (chờ BE triển khai Crosswalk Review API). */
+/** Bản ghi Crosswalk mapping. */
 export type CrosswalkReviewStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
+
+export type EvidenceFilterType = 'ALL' | 'COMMERCIAL' | 'PDF';
+export type CommercialRecordType = 'QUOTATION' | 'ORDER';
+export type EvidenceCurrency = 'VND' | 'USD';
+
+export interface EvidenceLineage {
+  evidence_id: string;
+  source_system: string | null;
+  source_record_id: string | null;
+  file_name: string | null;
+  file_hash: string | null;
+  page_number: number | null;
+  crosswalk_id?: string | null;
+  crosswalk_status?: CrosswalkReviewStatus | null;
+}
+
+export interface CommercialEvidence {
+  evidence_id: string;
+  evidence_type: 'COMMERCIAL';
+  account_id: string;
+  source_id: string;
+  source_system: string;
+  source_record_id: string;
+  record_type: CommercialRecordType;
+  status: string;
+  currency: EvidenceCurrency;
+  /** Backend serializes Decimal as a string (or numeric string). */
+  amount: string;
+  record_date: string;
+  refresh_at: string;
+  lineage: EvidenceLineage;
+}
+
+export interface PdfEvidence {
+  evidence_id: string;
+  evidence_type: 'PDF';
+  account_id: string;
+  file_name: string;
+  file_hash: string;
+  source_id: string;
+  page_number: number | null;
+  extracted_text: string | null;
+  source_date: string | null;
+  refresh_at: string;
+  is_usable: true;
+  crosswalk_status: 'APPROVED';
+  lineage: EvidenceLineage;
+}
+
+export type AccountEvidenceItem = CommercialEvidence | PdfEvidence;
+
+export interface EvidencePagination {
+  limit: number;
+  offset: number;
+  total: number;
+  has_more: boolean;
+}
+
+/** Phản hồi của GET /api/v1/accounts/{account_id}/evidence. */
+export interface EvidenceListResponse {
+  account_id: string;
+  items: AccountEvidenceItem[];
+  pagination: EvidencePagination;
+}
+
+/** Bộ lọc và phân trang limit/offset cho Account Evidence API. */
+export interface AccountEvidenceQuery {
+  evidence_type?: EvidenceFilterType;
+  source_system?: string;
+  record_type?: CommercialRecordType | '';
+  status?: string;
+  currency?: EvidenceCurrency | '';
+  limit?: number;
+  offset?: number;
+}
 
 export interface CrosswalkMapping {
   id: string;
