@@ -509,6 +509,13 @@ def test_evidence_auth_and_account_scope(evidence_db: Session) -> None:
         == 403
     )
 
+    # ADMIN bypasses per-account grants for existing active accounts.
+    admin_response = _request(
+        "GET", f"/api/v1/accounts/{ACCOUNT_B_ID}/evidence", headers=ADMIN_HEADERS
+    )
+    assert admin_response.status_code == 200
+    assert admin_response.json()["account_id"] == str(ACCOUNT_B_ID)
+
     # Nonexistent account -> 404, whether or not SALES has a grant
     assert (
         _request("GET", f"/api/v1/accounts/{uuid4()}/evidence", headers=SALES_HEADERS).status_code
