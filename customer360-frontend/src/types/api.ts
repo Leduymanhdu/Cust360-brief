@@ -94,6 +94,7 @@ export interface CitationsResponse {
 }
 
 export type EvidenceType = 'ALL' | 'COMMERCIAL' | 'PDF';
+export type EvidenceFilterType = EvidenceType;
 export type CommercialRecordType = 'QUOTATION' | 'ORDER';
 export type EvidenceCurrency = 'VND' | 'USD';
 
@@ -105,6 +106,8 @@ export interface EvidenceLineage {
   file_name: string | null;
   file_hash: string | null;
   page_number: number | null;
+  crosswalk_id?: string | null;
+  crosswalk_status?: CrosswalkReviewStatus | null;
 }
 
 /** Evidence trang PDF đã trích xuất text và qua security screening (KAN-34). */
@@ -120,6 +123,7 @@ export interface PdfEvidence {
   source_date: string | null;
   refresh_at: string;
   is_usable: true;
+  crosswalk_status: 'APPROVED';
   lineage: EvidenceLineage;
 }
 

@@ -541,10 +541,28 @@ def test_account_evidence_returns_scoped_commercial_and_usable_pdf_records() -> 
     unusable_pdf_id = uuid4()
     source_system = f"TEST-ERP-{commercial_id}"
     source_record_id = f"EVIDENCE-TEST-{commercial_id}"
+    source_pdf_upload_id = uuid4()
+    source_crosswalk_id = uuid4()
 
     with SessionLocal() as db:
         db.add_all(
             [
+                CrosswalkSourcePdf(
+                    id=source_pdf_upload_id,
+                    uploaded_by=ADMIN_USER_ID,
+                    file_name="evidence-test.pdf",
+                    storage_path=f"crosswalk/evidence-test/{source_pdf_upload_id}.pdf",
+                ),
+                Crosswalk(
+                    id=source_crosswalk_id,
+                    source_system=f"EVIDENCE-PDF-{source_pdf_upload_id}",
+                    source_account_id=str(source_pdf_upload_id),
+                    account_id=ACCOUNT_ABC_VIETNAM_ID,
+                    source_pdf_upload_id=source_pdf_upload_id,
+                    source_pdf_name="evidence-test.pdf",
+                    review_status="APPROVED",
+                    reviewed_by=ADMIN_USER_ID,
+                ),
                 CommercialRecord(
                     id=commercial_id,
                     account_id=ACCOUNT_ABC_VIETNAM_ID,
@@ -587,6 +605,7 @@ def test_account_evidence_returns_scoped_commercial_and_usable_pdf_records() -> 
                     file_hash="a" * 128,
                     page_number=3,
                     extracted_text="Screened test evidence.",
+                    crosswalk_source_pdf_id=source_pdf_upload_id,
                     injection_flag=False,
                     is_usable=True,
                     extracted_at=datetime(2026, 12, 8, 9, 0, tzinfo=timezone.utc),
@@ -598,6 +617,7 @@ def test_account_evidence_returns_scoped_commercial_and_usable_pdf_records() -> 
                     file_hash="b" * 128,
                     page_number=4,
                     extracted_text="Rejected evidence.",
+                    crosswalk_source_pdf_id=source_pdf_upload_id,
                     injection_flag=True,
                     is_usable=False,
                 ),
@@ -691,6 +711,13 @@ def test_account_evidence_returns_scoped_commercial_and_usable_pdf_records() -> 
                 (CommercialRecord, other_account_commercial_id),
                 (PdfText, pdf_id),
                 (PdfText, unusable_pdf_id),
+            ):
+                record = db.get(model, record_id)
+                if record is not None:
+                    db.delete(record)
+            for model, record_id in (
+                (Crosswalk, source_crosswalk_id),
+                (CrosswalkSourcePdf, source_pdf_upload_id),
             ):
                 record = db.get(model, record_id)
                 if record is not None:

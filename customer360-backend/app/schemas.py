@@ -176,6 +176,8 @@ class EvidenceLineage(APIModel):
     file_name: str | None = None
     file_hash: str | None = None
     page_number: int | None = None
+    crosswalk_id: UUID | None = None
+    crosswalk_status: CrosswalkReviewStatus | None = None
 
 
 class CommercialEvidence(APIModel):
@@ -208,6 +210,10 @@ class PdfEvidence(APIModel):
     )
     refresh_at: datetime
     is_usable: Literal[True] = True
+    crosswalk_status: Literal[CrosswalkReviewStatus.APPROVED] = Field(
+        default=CrosswalkReviewStatus.APPROVED,
+        description="Approved Crosswalk review status backing this PDF evidence.",
+    )
     lineage: EvidenceLineage
 
 

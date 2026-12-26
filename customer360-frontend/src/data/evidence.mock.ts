@@ -1,4 +1,8 @@
-import type { AccountEvidenceItem, AccountEvidenceQuery, EvidenceListResponse } from '../types/api';
+import type {
+  AccountEvidenceItem,
+  AccountEvidenceQuery,
+  EvidenceListResponse,
+} from '../types/api';
 
 const MOCK_ITEMS: AccountEvidenceItem[] = [
   {
@@ -9,10 +13,12 @@ const MOCK_ITEMS: AccountEvidenceItem[] = [
     file_hash: 'demo-sha256-hash-0001',
     source_id: 'demo-sha256-hash-0001',
     page_number: 3,
-    extracted_text: 'Báo giá thiết bị sản xuất và điều khoản bảo trì định kỳ (dữ liệu mẫu phát triển KAN-34).',
+    extracted_text:
+      'Báo giá thiết bị sản xuất và điều khoản bảo trì định kỳ (dữ liệu mẫu development).',
     source_date: null,
     refresh_at: '2026-12-08T09:00:00Z',
     is_usable: true,
+    crosswalk_status: 'APPROVED',
     lineage: {
       evidence_id: '30000000-0000-4000-8000-000000000001',
       source_system: null,
@@ -20,6 +26,8 @@ const MOCK_ITEMS: AccountEvidenceItem[] = [
       file_name: 'quotation_overview.pdf',
       file_hash: 'demo-sha256-hash-0001',
       page_number: 3,
+      crosswalk_id: '40000000-0000-4000-8000-000000000001',
+      crosswalk_status: 'APPROVED',
     },
   },
   {
@@ -47,7 +55,17 @@ const MOCK_ITEMS: AccountEvidenceItem[] = [
 ];
 
 /**
- * Mock phát triển theo đúng schema KAN-34 (chỉ kích hoạt khi DEV và VITE_USE_MOCK_EVIDENCE=true).
+ * Chỉ bật mock khi chạy development VÀ đặt rõ ràng VITE_USE_MOCK_EVIDENCE=true.
+ * Môi trường tích hợp/production luôn gọi API thật.
+ */
+export function isEvidenceMockEnabled(): boolean {
+  return Boolean(
+    import.meta.env.DEV && import.meta.env.VITE_USE_MOCK_EVIDENCE === 'true',
+  );
+}
+
+/**
+ * Tạo phản hồi mock đúng schema EvidenceListResponse phục vụ development cục bộ.
  */
 export function buildMockAccountEvidenceResponse(
   accountId: string,
@@ -63,9 +81,11 @@ export function buildMockAccountEvidenceResponse(
   })).filter((item) => {
     if (evidenceType !== 'ALL' && item.evidence_type !== evidenceType) return false;
     if (item.evidence_type === 'PDF') return true;
-    if (params.source_system && item.source_system !== params.source_system.trim()) return false;
+    const sourceSystem = params.source_system?.trim();
+    if (sourceSystem && item.source_system !== sourceSystem) return false;
     if (params.record_type && item.record_type !== params.record_type) return false;
-    if (params.status && item.status !== params.status.trim()) return false;
+    const status = params.status?.trim();
+    if (status && item.status !== status) return false;
     if (params.currency && item.currency !== params.currency) return false;
     return true;
   });
