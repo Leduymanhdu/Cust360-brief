@@ -22,17 +22,24 @@ from app.schemas import (
     CitationItem,
     CrosswalkReviewStatus,
 )
+from app.services.citation_validator import (
+    filter_valid_commercial_sources,
+    filter_valid_pdf_sources,
+)
 
 
 def generate_briefing(db: Session, *, account, site_id: UUID | None, user_id: UUID) -> Briefing:
-    records = (
+    candidate_records = (
         db.query(CommercialRecord)
         .filter(CommercialRecord.account_id == account.id)
         .order_by(CommercialRecord.record_date.desc())
         .limit(20)
         .all()
     )
-    pdf_pages = (
+    records = filter_valid_commercial_sources(
+        db, account.id, candidate_records
+    )
+    candidate_pdf_pages = (
         db.query(PdfText)
         .join(
             CrosswalkSourcePdf,
@@ -59,6 +66,7 @@ def generate_briefing(db: Session, *, account, site_id: UUID | None, user_id: UU
         )
         .all()
     )
+    pdf_pages = filter_valid_pdf_sources(db, account.id, candidate_pdf_pages)
 
     section_data: dict[str, dict] = {
         "account_and_site": {"content": f"{account.legal_name}; industry: {account.industry or 'not provided'}.", "citations": []},
@@ -66,15 +74,30 @@ def generate_briefing(db: Session, *, account, site_id: UUID | None, user_id: UU
         "recent_interactions": {"content": "No interaction records are available in the connected database.", "citations": []},
         "commercial_facts": {"content": "No commercial records are available.", "citations": []},
         "service_issues": {"content": "No service issue records are available in the connected database.", "citations": []},
-        "suggested_questions_and_gaps": {"content": "Confirm the current decision maker, open service needs, and next commercial milestone.", "citations": []},
+        "suggested_questions_and_gaps": {
+            "content": (
+                "No structured contact, interaction, or service data is available. "
+                "Confirm the current decision maker, open service needs, and next "
+                "commercial milestone."
+            ),
+            "citations": [],
+        },
     }
     if not pdf_pages:
         section_data["account_and_site"]["content"] += (
             " No usable text from an approved Crosswalk PDF is available."
         )
+    else:
+        document_count = len(
+            {page.crosswalk_source_pdf_id for page, _validation in pdf_pages}
+        )
+        section_data["account_and_site"]["content"] += (
+            f" Approved Crosswalk documents provide usable text for "
+            f"{len(pdf_pages)} pages across {document_count} PDF file(s)."
+        )
     citations: list[Citation] = []
 
-    for record in records:
+    for record, _validation in records:
         number = len(citations) + 1
         claim = f"{record.record_type.title()} {record.status.lower()}: {record.total_amount:,.2f} {record.currency} ({record.record_date.isoformat()})."
         citations.append(Citation(
@@ -88,13 +111,13 @@ def generate_briefing(db: Session, *, account, site_id: UUID | None, user_id: UU
         section_data["commercial_facts"]["citations"].append(number)
     if records:
         totals: dict[str, float] = {}
-        for record in records:
+        for record, _validation in records:
             if record.status.upper() in {"CONFIRMED", "COMPLETED", "CLOSED", "ACTIVE"}:
                 totals[record.currency] = totals.get(record.currency, 0.0) + float(record.total_amount)
         summary = "; ".join(f"{currency} {amount:,.2f}" for currency, amount in sorted(totals.items())) or f"{len(records)} commercial records found."
         section_data["commercial_facts"]["content"] = f"{len(records)} recent records. Confirmed-value summary: {summary}."
 
-    for page in pdf_pages:
+    for page, _validation in pdf_pages:
         if not page.extracted_text:
             continue
         number = len(citations) + 1

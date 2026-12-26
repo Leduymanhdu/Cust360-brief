@@ -20,6 +20,7 @@ from app.models import (
     Citation,
     CommercialRecord,
     Crosswalk,
+    CrosswalkSourcePdf,
     ImportJob,
     PdfText,
     UserAccountAccess,
@@ -201,7 +202,18 @@ def test_briefing_citations_and_pdf_export() -> None:
         headers=SALES_HEADERS,
     )
     assert citations.status_code == 200
-    assert citations.json()["citations"] == []
+    # After Issue 11: seeded data exists so citations is non-empty
+    body = citations.json()
+    assert body["briefing_id"] == briefing_id
+    assert isinstance(body["citations"], list)
+    # Each citation must carry the full source trace fields (AC1)
+    for c in body["citations"]:
+        assert "citation_number" in c
+        assert "claim_text" in c
+        assert c["source_type"] in ("PDF", "COMMERCIAL")
+        assert "source_id" in c
+        assert "source_name" in c
+        assert "validation_status" in c
 
     export = request(
         "GET",
@@ -237,18 +249,36 @@ def test_generate_briefing_returns_accepted_and_can_be_retrieved() -> None:
 
 def test_briefing_includes_only_usable_pdf_pages_with_approved_account_crosswalk() -> None:
     suffix = str(uuid4())
+    test_account_id = uuid4()
     approved_file = f"approved-{suffix}.pdf"
     second_approved_file = f"second-approved-{suffix}.pdf"
     pending_file = f"pending-{suffix}.pdf"
     rejected_file = f"rejected-{suffix}.pdf"
     unusable_file = f"unusable-{suffix}.pdf"
     other_account_file = f"other-account-{suffix}.pdf"
+    source_files = [
+        approved_file,
+        second_approved_file,
+        pending_file,
+        rejected_file,
+        unusable_file,
+        other_account_file,
+    ]
+    source_uploads = {
+        file_name: CrosswalkSourcePdf(
+            id=uuid4(),
+            uploaded_by=ADMIN_USER_ID,
+            file_name=file_name,
+            storage_path=f"test/{suffix}/{index}.pdf",
+        )
+        for index, file_name in enumerate(source_files)
+    }
     crosswalk_rows = [
         Crosswalk(
             source_system=f"briefing-test-{suffix}",
             source_account_id=f"source-{index}-{suffix}",
-            account_id=ACCOUNT_ABC_VIETNAM_ID,
-            source_pdf_name=file_name,
+            account_id=test_account_id,
+            source_pdf_upload_id=source_uploads[file_name].id,
             review_status=status,
         )
         for index, (status, file_name) in enumerate((
@@ -263,49 +293,54 @@ def test_briefing_includes_only_usable_pdf_pages_with_approved_account_crosswalk
     pdf_pages = [
         PdfText(
             id=uuid4(),
-            account_id=ACCOUNT_ABC_VIETNAM_ID,
+                account_id=test_account_id,
             file_name=approved_file,
             file_hash=f"{'a' * 120}{index:08d}",
             page_number=index,
             extracted_text=f"Approved text page {index}.",
+                crosswalk_source_pdf_id=source_uploads[approved_file].id,
             is_usable=True,
         )
         for index in (1, 2)
     ] + [
         PdfText(
             id=uuid4(),
-            account_id=ACCOUNT_ABC_VIETNAM_ID,
+            account_id=test_account_id,
             file_name=second_approved_file,
             file_hash="b" * 128,
             page_number=1,
             extracted_text="Another approved document page.",
+            crosswalk_source_pdf_id=source_uploads[second_approved_file].id,
             is_usable=True,
         ),
         PdfText(
             id=uuid4(),
-            account_id=ACCOUNT_ABC_VIETNAM_ID,
+            account_id=test_account_id,
             file_name=pending_file,
             file_hash="c" * 128,
             page_number=1,
             extracted_text="Pending document text.",
+            crosswalk_source_pdf_id=source_uploads[pending_file].id,
             is_usable=True,
         ),
         PdfText(
             id=uuid4(),
-            account_id=ACCOUNT_ABC_VIETNAM_ID,
+            account_id=test_account_id,
             file_name=rejected_file,
             file_hash="d" * 128,
             page_number=1,
             extracted_text="Rejected document text.",
+            crosswalk_source_pdf_id=source_uploads[rejected_file].id,
             is_usable=True,
         ),
         PdfText(
             id=uuid4(),
-            account_id=ACCOUNT_ABC_VIETNAM_ID,
+            account_id=test_account_id,
             file_name=unusable_file,
             file_hash="e" * 128,
             page_number=1,
             extracted_text="Unusable document text.",
+            crosswalk_source_pdf_id=source_uploads[unusable_file].id,
             is_usable=False,
         ),
         PdfText(
@@ -315,13 +350,29 @@ def test_briefing_includes_only_usable_pdf_pages_with_approved_account_crosswalk
             file_hash="f" * 128,
             page_number=1,
             extracted_text="Another account's document text.",
+            crosswalk_source_pdf_id=source_uploads[other_account_file].id,
             is_usable=True,
         ),
     ]
     briefing_id: UUID | None = None
 
     with SessionLocal() as db:
-        db.add_all([*crosswalk_rows, *pdf_pages])
+        db.add_all(
+            [
+                Account(
+                    id=test_account_id,
+                    legal_name=f"Briefing PDF test account {suffix}",
+                    status="ACTIVE",
+                ),
+                UserAccountAccess(
+                    user_id=SALES_USER_ID,
+                    account_id=test_account_id,
+                ),
+                *source_uploads.values(),
+                *crosswalk_rows,
+                *pdf_pages,
+            ]
+        )
         db.commit()
 
     try:
@@ -329,7 +380,7 @@ def test_briefing_includes_only_usable_pdf_pages_with_approved_account_crosswalk
             "POST",
             "/api/v1/briefings/generate",
             headers=SALES_HEADERS,
-            json={"account_id": str(ACCOUNT_ABC_VIETNAM_ID)},
+            json={"account_id": str(test_account_id)},
         )
         assert generated.status_code == 200
         briefing_id = UUID(generated.json()["briefing_id"])
@@ -397,6 +448,17 @@ def test_briefing_includes_only_usable_pdf_pages_with_approved_account_crosswalk
             db.query(Crosswalk).filter(
                 Crosswalk.id.in_([mapping.id for mapping in crosswalk_rows])
             ).delete(synchronize_session=False)
+            db.query(CrosswalkSourcePdf).filter(
+                CrosswalkSourcePdf.id.in_(
+                    [source.id for source in source_uploads.values()]
+                )
+            ).delete(synchronize_session=False)
+            db.query(UserAccountAccess).filter(
+                UserAccountAccess.account_id == test_account_id
+            ).delete(synchronize_session=False)
+            db.query(Account).filter(Account.id == test_account_id).delete(
+                synchronize_session=False
+            )
             db.commit()
 
 
