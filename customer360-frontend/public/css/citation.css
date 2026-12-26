@@ -1,0 +1,243 @@
+/* ═══════════════════════════════════════════════════════
+   Issue 12 — Citation Badge & List Styles
+   AC3: Nút số Citation rõ ràng, dẫn tới nguồn tương ứng
+   AC7: Hiển thị file_hash và crosswalk_id cho truy vết
+   ═══════════════════════════════════════════════════════ */
+
+/* ── Citation Badge (inline [N] button) ───────────────── */
+.citation-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0.1rem 0.4rem;
+  margin: 0 0.1rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  font-family: var(--font-mono, monospace);
+  color: var(--color-primary, #1e40af);
+  background-color: var(--color-primary-light, #eff6ff);
+  border: 1px solid var(--color-primary-subtle, #dbeafe);
+  border-radius: var(--radius-sm, 4px);
+  cursor: pointer;
+  vertical-align: super;
+  line-height: 1;
+  transition: background-color 150ms, box-shadow 150ms;
+  position: relative;
+}
+
+.citation-badge:hover,
+.citation-badge:focus {
+  background-color: var(--color-primary, #1e40af);
+  color: #fff;
+  outline: none;
+  box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.35);
+}
+
+.citation-badge[aria-expanded="true"] {
+  background-color: var(--color-primary, #1e40af);
+  color: #fff;
+}
+
+/* ── Tooltip ──────────────────────────────────────────── */
+.citation-tooltip {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 999;
+  width: 280px;
+  padding: 0.75rem 1rem;
+  background: #fff;
+  border: 1px solid var(--color-border, #e2e8f0);
+  border-radius: var(--radius-md, 8px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+  font-size: 0.82rem;
+  line-height: 1.5;
+  color: var(--color-text-main, #0f172a);
+  animation: tooltipFadeIn 0.15s ease-out;
+  pointer-events: none;
+}
+
+.citation-tooltip__header {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-bottom: 0.4rem;
+  flex-wrap: wrap;
+}
+
+.citation-tooltip__type {
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 0.1rem 0.4rem;
+  border-radius: 4px;
+  background: var(--color-primary-light, #eff6ff);
+  color: var(--color-primary, #1e40af);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.citation-tooltip__page {
+  font-size: 0.75rem;
+  color: var(--color-text-secondary, #475569);
+}
+
+.citation-tooltip__source-name {
+  font-weight: 600;
+  color: var(--color-text-main, #0f172a);
+  margin-bottom: 0.25rem;
+  word-break: break-all;
+}
+
+.citation-tooltip__claim {
+  color: var(--color-text-secondary, #475569);
+  margin-bottom: 0.35rem;
+  font-style: italic;
+}
+
+.citation-tooltip__excerpt {
+  font-size: 0.78rem;
+  color: var(--color-text-muted, #94a3b8);
+  border-left: 2px solid var(--color-border, #e2e8f0);
+  padding-left: 0.5rem;
+  margin: 0.35rem 0 0;
+}
+
+/* AC7: traceability fields in tooltip */
+.citation-tooltip__trace {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  margin-top: 0.3rem;
+  font-size: 0.72rem;
+  color: var(--color-text-muted, #94a3b8);
+}
+
+.citation-tooltip__trace-label {
+  font-weight: 600;
+  color: var(--color-text-secondary, #475569);
+}
+
+.citation-tooltip__trace-value {
+  font-family: var(--font-mono, monospace);
+  background: var(--color-bg, #f8fafc);
+  padding: 0.05rem 0.3rem;
+  border-radius: 3px;
+}
+
+/* ── Status badge variants ────────────────────────────── */
+.citation-tooltip__status,
+.citation-card__status {
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 0.1rem 0.45rem;
+  border-radius: 999px;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.citation-status--valid    { background: #ecfdf5; color: #065f46; border: 1px solid #a7f3d0; }
+.citation-status--pending  { background: #fffbeb; color: #92400e; border: 1px solid #fde68a; }
+.citation-status--invalid  { background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; }
+.citation-status--rejected { background: #f1f5f9; color: #475569; border: 1px solid #cbd5e1; }
+
+/* ── Citation Card List ───────────────────────────────── */
+.citation-list__empty {
+  font-size: 0.9rem;
+  color: var(--color-text-muted, #94a3b8);
+  text-align: center;
+  padding: 1.5rem 0;
+}
+
+.citation-card {
+  background: var(--color-surface, #fff);
+  border: 1px solid var(--color-border, #e2e8f0);
+  border-left: 3px solid var(--color-primary, #1e40af);
+  border-radius: var(--radius-md, 8px);
+  padding: 0.9rem 1.1rem;
+  margin-bottom: 0.75rem;
+  transition: box-shadow 150ms;
+}
+
+.citation-card:hover {
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.07);
+}
+
+.citation-card__header {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.4rem;
+}
+
+.citation-card__number {
+  font-family: var(--font-mono, monospace);
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--color-primary, #1e40af);
+  background: var(--color-primary-light, #eff6ff);
+  padding: 0.15rem 0.5rem;
+  border-radius: 4px;
+}
+
+.citation-card__type {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--color-text-secondary, #475569);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.citation-card__page {
+  font-size: 0.75rem;
+  color: var(--color-text-muted, #94a3b8);
+}
+
+.citation-card__source-name {
+  font-weight: 600;
+  font-size: 0.88rem;
+  color: var(--color-text-main, #0f172a);
+  margin-bottom: 0.25rem;
+}
+
+.citation-card__claim {
+  font-size: 0.85rem;
+  color: var(--color-text-secondary, #475569);
+  margin-bottom: 0.35rem;
+}
+
+.citation-card__excerpt {
+  font-size: 0.8rem;
+  color: var(--color-text-muted, #94a3b8);
+  border-left: 2px solid var(--color-border, #e2e8f0);
+  padding-left: 0.6rem;
+  margin: 0.35rem 0 0;
+  font-style: italic;
+}
+
+/* AC7: trace row */
+.citation-card__trace-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+  padding-top: 0.4rem;
+  border-top: 1px dashed var(--color-border, #e2e8f0);
+}
+
+.citation-card__trace {
+  font-size: 0.72rem;
+  color: var(--color-text-muted, #94a3b8);
+  font-family: var(--font-mono, monospace);
+  background: var(--color-bg, #f8fafc);
+  padding: 0.1rem 0.4rem;
+  border-radius: 3px;
+  cursor: help;
+}
+
+/* ── Tooltip animation ────────────────────────────────── */
+@keyframes tooltipFadeIn {
+  from { opacity: 0; transform: translateX(-50%) translateY(4px); }
+  to   { opacity: 1; transform: translateX(-50%) translateY(0); }
+}

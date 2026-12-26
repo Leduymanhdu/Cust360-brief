@@ -172,14 +172,38 @@ def citation_items(db: Session, briefing_id: UUID) -> list[CitationItem]:
     rows = db.query(Citation).filter(Citation.briefing_id == briefing_id).order_by(Citation.citation_number).all()
     items = []
     for row in rows:
+        file_hash: str | None = None
+        crosswalk_id: UUID | None = None
+
         if row.source_type == "PDF":
             source = db.get(PdfText, row.pdf_text_id) if row.pdf_text_id else None
             source_name = source.file_name if source else "PDF source"
             page_number = source.page_number if source else None
+            # AC7: populate file_hash for content-level traceability
+            if source:
+                file_hash = source.file_hash
+                # Resolve traceability through the upload ID, not the file name.
+                if source.crosswalk_source_pdf_id is not None:
+                    crosswalk = (
+                        db.query(Crosswalk)
+                        .filter(
+                            Crosswalk.account_id == source.account_id,
+                            Crosswalk.source_pdf_upload_id
+                            == source.crosswalk_source_pdf_id,
+                            Crosswalk.review_status
+                            == CrosswalkReviewStatus.APPROVED.value,
+                        )
+                        .first()
+                    )
+                else:
+                    crosswalk = None
+                if crosswalk:
+                    crosswalk_id = crosswalk.id
         else:
             source = db.get(CommercialRecord, row.commercial_record_id) if row.commercial_record_id else None
             source_name = source.source_system if source else "Commercial record"
             page_number = None
+
         items.append(CitationItem(
             citation_number=row.citation_number,
             claim_text=row.claim_text,
@@ -189,5 +213,7 @@ def citation_items(db: Session, briefing_id: UUID) -> list[CitationItem]:
             page_number=page_number,
             source_excerpt=row.source_excerpt,
             validation_status=row.validation_status,
+            file_hash=file_hash,
+            crosswalk_id=crosswalk_id,
         ))
     return items
