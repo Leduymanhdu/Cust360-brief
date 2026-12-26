@@ -1,5 +1,6 @@
 import re
 import tempfile
+from datetime import datetime, timezone
 from pathlib import Path
 from pathlib import PurePosixPath
 from uuid import UUID, uuid4
@@ -7,7 +8,7 @@ from uuid import UUID, uuid4
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile, status
 from fastapi.responses import FileResponse
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 
 from app import config
 from app.database import get_db
@@ -83,18 +84,22 @@ def _safe_file_name(file_name: str) -> str:
 
 
 def _response(row: Crosswalk) -> CrosswalkResponse:
+    source_pdf = row.source_pdf
     return CrosswalkResponse(
         id=row.id,
         source_system=row.source_system,
         source_account_id=row.source_account_id,
         source_account_name=row.source_account_name,
         account_id=row.account_id,
+        account_name=row.account.legal_name if row.account else None,
         mapped_by=row.mapped_by,
         source_pdf_upload_id=row.source_pdf_upload_id,
         source_pdf_name=row.source_pdf_name,
         source_pdf_path=row.source_pdf_path,
+        pdf_uploaded_by=source_pdf.uploaded_by if source_pdf else None,
         review_status=CrosswalkReviewStatus(row.review_status),
         reviewed_by=row.reviewed_by,
+        reviewed_at=row.reviewed_at,
         created_at=row.created_at,
     )
 
@@ -110,7 +115,10 @@ def list_crosswalk_mappings(
     user: dict = Depends(read_access),
     db: Session = Depends(get_db),
 ) -> list[CrosswalkResponse]:
-    query = db.query(Crosswalk)
+    query = db.query(Crosswalk).options(
+        joinedload(Crosswalk.account),
+        joinedload(Crosswalk.source_pdf),
+    )
     if user["user"].role == UserRole.SALES:
         query = query.filter(
             Crosswalk.mapped_by == user["db_user"].id,
@@ -191,7 +199,11 @@ async def upload_crosswalk_pdf(
         destination.unlink(missing_ok=True)
         raise
 
-    return CrosswalkPdfUploadResponse(upload_id=upload_id, file_name=file_name)
+    return CrosswalkPdfUploadResponse(
+        upload_id=upload_id,
+        file_name=file_name,
+        review_status=CrosswalkReviewStatus.PENDING.value,
+    )
 
 
 @router.post(
@@ -288,6 +300,7 @@ def create_crosswalk_mapping(
 @router.get(
     "/{crosswalk_id}/pdf",
     summary="Download the source PDF for a Crosswalk mapping",
+    dependencies=[Depends(require_role(UserRole.ADMIN, UserRole.REVIEWER))],
     responses={
         401: {"model": ErrorResponse},
         403: {"model": ErrorResponse},
@@ -296,7 +309,6 @@ def create_crosswalk_mapping(
 )
 def download_crosswalk_pdf(
     crosswalk_id: UUID,
-    user: dict = Depends(require_role(UserRole.ADMIN)),
     db: Session = Depends(get_db),
 ) -> FileResponse:
     row = db.query(Crosswalk).filter(Crosswalk.id == crosswalk_id).first()
@@ -340,16 +352,48 @@ def review_crosswalk_mapping(
     user: dict = Depends(review_access),
     db: Session = Depends(get_db),
 ) -> CrosswalkResponse:
-    row = db.query(Crosswalk).filter(Crosswalk.id == crosswalk_id).first()
+    row = (
+        db.query(Crosswalk)
+        .options(joinedload(Crosswalk.account), joinedload(Crosswalk.source_pdf))
+        .filter(Crosswalk.id == crosswalk_id)
+        .first()
+    )
     if row is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Crosswalk mapping not found.")
     if row.review_status != CrosswalkReviewStatus.PENDING.value:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Only pending mappings can be reviewed.")
     if row.mapped_by is not None and row.mapped_by == user["db_user"].id:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="A mapper cannot review their own mapping.")
+    source_pdf = row.source_pdf
+    if source_pdf is not None and source_pdf.uploaded_by == user["db_user"].id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="A PDF uploader cannot review their own upload.")
 
-    row.review_status = payload.review_status
-    row.reviewed_by = user["db_user"].id
+    updated = (
+        db.query(Crosswalk)
+        .filter(
+            Crosswalk.id == crosswalk_id,
+            Crosswalk.review_status == CrosswalkReviewStatus.PENDING.value,
+        )
+        .update(
+            {
+                Crosswalk.review_status: payload.review_status,
+                Crosswalk.reviewed_by: user["db_user"].id,
+                Crosswalk.reviewed_at: datetime.now(timezone.utc),
+            },
+            synchronize_session="fetch",
+        )
+    )
+    if updated != 1:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Only pending mappings can be reviewed.",
+        )
     db.commit()
-    db.refresh(row)
-    return _response(row)
+    reviewed_row = (
+        db.query(Crosswalk)
+        .options(joinedload(Crosswalk.account), joinedload(Crosswalk.source_pdf))
+        .filter(Crosswalk.id == crosswalk_id)
+        .one()
+    )
+    return _response(reviewed_row)

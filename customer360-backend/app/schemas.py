@@ -222,6 +222,7 @@ class CrosswalkCreateRequest(APIModel):
 class CrosswalkPdfUploadResponse(APIModel):
     upload_id: UUID
     file_name: str
+    review_status: Literal["PENDING"] = "PENDING"
 
 
 class CrosswalkReviewRequest(APIModel):
@@ -234,12 +235,15 @@ class CrosswalkResponse(APIModel):
     source_account_id: str
     source_account_name: str | None = None
     account_id: UUID
+    account_name: str | None = None
     mapped_by: UUID | None = None
     source_pdf_upload_id: UUID | None = None
     source_pdf_name: str | None = None
     source_pdf_path: str | None = None
+    pdf_uploaded_by: UUID | None = None
     review_status: CrosswalkReviewStatus
     reviewed_by: UUID | None = None
+    reviewed_at: datetime | None = None
     created_at: datetime
 
 

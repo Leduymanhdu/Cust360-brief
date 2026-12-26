@@ -104,7 +104,8 @@ báo các bảng cần cho authentication/account scope. Với DB legacy, dùng 
 
 - ADMIN/SALES tải PDF nguồn lên bằng `POST /api/v1/crosswalk/pdf`. File phải
   vượt qua các bước kiểm tra bảo mật và được lưu dưới thư mục `crosswalk` trong
-  `UPLOAD_DIR`; response trả về `upload_id`.
+  `UPLOAD_DIR`; response trả về `upload_id` và trạng thái `PENDING`. Sau khi
+  gắn Account, trạng thái duyệt của PDF được lấy từ Crosswalk mapping.
 - `POST /api/v1/crosswalk` cho ADMIN/SALES tạo mapping từ `source_pdf_upload_id`
   vừa nhận. API kiểm tra Account đang hoạt động, quyền account scope, file đã
   upload và mapping trùng; client không được tự gửi đường dẫn file. Mapping mới
@@ -112,9 +113,10 @@ báo các bảng cần cho authentication/account scope. Với DB legacy, dùng 
 - `GET /api/v1/crosswalk` cho ADMIN/REVIEWER xem danh sách; SALES chỉ xem
   mapping do chính mình tạo trong account scope của họ.
 - `PATCH /api/v1/crosswalk/{crosswalk_id}/review` cho ADMIN/REVIEWER chuyển
-  mapping đang `PENDING` sang `APPROVED` hoặc `REJECTED` và lưu reviewer.
-  Người tạo không thể tự review mapping của mình.
-- ADMIN tải/xem PDF nguồn đã gắn với mapping qua
+  mapping đang `PENDING` sang `APPROVED` hoặc `REJECTED`, lưu reviewer và thời
+  điểm quyết định. Người tạo mapping và người upload PDF đều không thể tự review;
+  một quyết định cuối không thể bị ghi đè.
+- ADMIN/REVIEWER tải/xem PDF nguồn đã gắn với mapping qua
   `GET /api/v1/crosswalk/{crosswalk_id}/pdf`. API chỉ phục vụ file nằm trong
   thư mục Crosswalk, không nhận đường dẫn file từ request.
 - Khi tạo mapping, backend trích xuất text theo từng trang từ PDF đã upload và

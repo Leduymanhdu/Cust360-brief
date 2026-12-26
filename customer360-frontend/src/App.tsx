@@ -229,6 +229,12 @@ export default function App() {
                 <LogIcon />
                 <span>Audit Log</span>
               </NavLink>
+            </>
+          ) : null}
+
+          {currentUser.role === 'ADMIN' || currentUser.role === 'REVIEWER' ? (
+            <>
+              <p className="nav-group-label">Data Steward</p>
               <NavLink
                 to="/steward/crosswalk"
                 className={({ isActive }) => (isActive ? 'nav-active' : '')}
@@ -325,7 +331,13 @@ export default function App() {
             />
             <Route
               path="/steward/crosswalk"
-              element={<CrosswalkReviewPage userRole={currentUser.role} />}
+              element={
+                <CrosswalkReviewPage
+                  token={token}
+                  userId={currentUser.id}
+                  userRole={currentUser.role}
+                />
+              }
             />
             <Route path="*" element={<NotFoundPage isAuthenticated />} />
           </Routes>

@@ -2,7 +2,7 @@ import asyncio
 from pathlib import Path
 from typing import Any
 from uuid import UUID, uuid4
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import httpx
 
@@ -10,6 +10,7 @@ from app.database import SessionLocal
 from app.main import app
 from app.models import Crosswalk, CrosswalkSourcePdf, PdfText, User
 from app.services.jwt_service import create_access_token
+from app.services.pdf_text_service import PdfTextExtractionError
 from app.services.db_seeder import (
     ACCOUNT_ABC_VIETNAM_ID,
     ADMIN_USER_ID,
@@ -39,10 +40,13 @@ def request(method: str, path: str, **kwargs: Any) -> httpx.Response:
     return asyncio.run(send())
 
 
-def build_text_pdf(text: str) -> bytes:
+def build_text_pdf(text: str | list[str]) -> bytes:
     document = pymupdf.open()
-    page = document.new_page()
-    page.insert_text((72, 72), text)
+    pages = [text] if isinstance(text, str) else text
+    for page_text in pages:
+        page = document.new_page()
+        if page_text:
+            page.insert_text((72, 72), page_text)
     payload = document.tobytes()
     document.close()
     return payload
@@ -70,7 +74,11 @@ def token_headers(user_id: UUID, email: str, role: str, full_name: str) -> dict[
     return {"Authorization": f"Bearer {token}"}
 
 
-def upload_pdf(headers: dict[str, str], file_name: str = "account-source.pdf") -> httpx.Response:
+def upload_pdf(
+    headers: dict[str, str],
+    file_name: str = "account-source.pdf",
+    text_pages: list[str] | None = None,
+) -> httpx.Response:
     with patch("app.routers.crosswalk.SecurityImportService") as service_factory:
         service_factory.return_value.import_file.return_value = {"decision": "ACCEPT"}
         return request(
@@ -80,7 +88,7 @@ def upload_pdf(headers: dict[str, str], file_name: str = "account-source.pdf") -
             files={
                 "file": (
                     file_name,
-                    build_text_pdf("Validated Crosswalk source text."),
+                    build_text_pdf(text_pages or ["Validated Crosswalk source text."]),
                     "application/pdf",
                 )
             },
@@ -100,6 +108,7 @@ def test_crosswalk_mapping_persists_text_pages_with_upload_lineage(
     )
     uploaded = upload_pdf(sales_headers)
     assert uploaded.status_code == 201
+    assert uploaded.json()["review_status"] == "PENDING"
     upload_id = UUID(uploaded.json()["upload_id"])
 
     created = request(
@@ -229,6 +238,9 @@ def test_crosswalk_creation_persists_provenance_and_reviewer(
         assert reviewed.status_code == 200
         assert reviewed.json()["review_status"] == "APPROVED"
         assert reviewed.json()["reviewed_by"] == str(REVIEWER_USER_ID)
+        assert reviewed.json()["reviewed_at"] is not None
+        assert reviewed.json()["account_name"]
+        assert reviewed.json()["pdf_uploaded_by"] == str(SALES_USER_ID)
         repeat_review = request(
             "PATCH",
             f"/api/v1/crosswalk/{mapping['id']}/review",
@@ -255,7 +267,7 @@ def test_crosswalk_creation_persists_provenance_and_reviewer(
         downloaded = request(
             "GET",
             f"/api/v1/crosswalk/{mapping['id']}/pdf",
-            headers=admin_headers,
+            headers=reviewer_headers,
         )
         assert downloaded.status_code == 200
         assert downloaded.headers["content-type"] == "application/pdf"
@@ -272,6 +284,7 @@ def test_crosswalk_creation_persists_provenance_and_reviewer(
             persisted = db.query(Crosswalk).filter_by(id=mapping["id"]).one()
             assert persisted.mapped_by == SALES_USER_ID
             assert persisted.reviewed_by == REVIEWER_USER_ID
+            assert persisted.reviewed_at is not None
             assert persisted.source_pdf_upload_id == UUID(upload_id)
             assert persisted.source_pdf_name == uploaded.json()["file_name"]
             pages = (
@@ -330,6 +343,150 @@ def test_mapper_cannot_review_own_mapping(tmp_path: Path, monkeypatch) -> None:
             db.commit()
 
 
+def test_pdf_uploader_cannot_review_mapping_created_by_another_user(
+    tmp_path: Path,
+    monkeypatch,
+) -> None:
+    monkeypatch.setattr("app.routers.crosswalk.config.UPLOAD_DIR", tmp_path / "uploads")
+    admin_headers = login_headers("admin@songnhat.com.vn", "AdminPass123!")
+    sales_headers = login_headers("sales@songnhat.com.vn", "SecurePass123!")
+    reviewer_headers = login_headers("reviewer@songnhat.com.vn", "ReviewerPass123!")
+
+    uploaded = upload_pdf(admin_headers)
+    assert uploaded.status_code == 201
+    upload_id = UUID(uploaded.json()["upload_id"])
+    created = request(
+        "POST",
+        "/api/v1/crosswalk",
+        headers=sales_headers,
+        json={
+            "source_system": f"uploader-self-review-{uuid4()}",
+            "source_account_id": str(uuid4()),
+            "account_id": str(ACCOUNT_ABC_VIETNAM_ID),
+            "source_pdf_upload_id": str(upload_id),
+        },
+    )
+    assert created.status_code == 201
+    mapping_id = UUID(created.json()["id"])
+
+    try:
+        uploader_review = request(
+            "PATCH",
+            f"/api/v1/crosswalk/{mapping_id}/review",
+            headers=admin_headers,
+            json={"review_status": "APPROVED"},
+        )
+        assert uploader_review.status_code == 403
+        assert uploader_review.json()["detail"] == "A PDF uploader cannot review their own upload."
+
+        independent_review = request(
+            "PATCH",
+            f"/api/v1/crosswalk/{mapping_id}/review",
+            headers=reviewer_headers,
+            json={"review_status": "REJECTED"},
+        )
+        assert independent_review.status_code == 200
+        assert independent_review.json()["review_status"] == "REJECTED"
+        assert independent_review.json()["reviewed_by"] == str(REVIEWER_USER_ID)
+        assert independent_review.json()["reviewed_at"] is not None
+        repeat_decision = request(
+            "PATCH",
+            f"/api/v1/crosswalk/{mapping_id}/review",
+            headers=reviewer_headers,
+            json={"review_status": "APPROVED"},
+        )
+        assert repeat_decision.status_code == 409
+    finally:
+        with SessionLocal() as db:
+            db.query(PdfText).filter_by(crosswalk_source_pdf_id=upload_id).delete()
+            db.query(Crosswalk).filter_by(id=mapping_id).delete()
+            db.query(CrosswalkSourcePdf).filter_by(id=upload_id).delete()
+            db.commit()
+
+
+def test_crosswalk_pdf_pages_preserve_empty_page_as_unusable(
+    tmp_path: Path,
+    monkeypatch,
+) -> None:
+    monkeypatch.setattr("app.routers.crosswalk.config.UPLOAD_DIR", tmp_path / "uploads")
+    sales_headers = login_headers("sales@songnhat.com.vn", "SecurePass123!")
+    uploaded = upload_pdf(
+        sales_headers,
+        text_pages=["First page text.", "", "Third page text."],
+    )
+    assert uploaded.status_code == 201
+    upload_id = UUID(uploaded.json()["upload_id"])
+
+    created = request(
+        "POST",
+        "/api/v1/crosswalk",
+        headers=sales_headers,
+        json={
+            "source_system": f"multi-page-{uuid4()}",
+            "source_account_id": str(uuid4()),
+            "account_id": str(ACCOUNT_ABC_VIETNAM_ID),
+            "source_pdf_upload_id": str(upload_id),
+        },
+    )
+    assert created.status_code == 201
+    mapping_id = UUID(created.json()["id"])
+
+    try:
+        with SessionLocal() as db:
+            pages = (
+                db.query(PdfText)
+                .filter_by(crosswalk_source_pdf_id=upload_id)
+                .order_by(PdfText.page_number)
+                .all()
+            )
+            assert [page.page_number for page in pages] == [1, 2, 3]
+            assert [page.is_usable for page in pages] == [True, False, True]
+            assert pages[1].extracted_text is None
+    finally:
+        with SessionLocal() as db:
+            db.query(PdfText).filter_by(crosswalk_source_pdf_id=upload_id).delete()
+            db.query(Crosswalk).filter_by(id=mapping_id).delete()
+            db.query(CrosswalkSourcePdf).filter_by(id=upload_id).delete()
+            db.commit()
+
+
+def test_mapping_creation_fails_without_partial_rows_when_text_extraction_fails(
+    tmp_path: Path,
+    monkeypatch,
+) -> None:
+    monkeypatch.setattr("app.routers.crosswalk.config.UPLOAD_DIR", tmp_path / "uploads")
+    sales_headers = login_headers("sales@songnhat.com.vn", "SecurePass123!")
+    uploaded = upload_pdf(sales_headers)
+    assert uploaded.status_code == 201
+    upload_id = UUID(uploaded.json()["upload_id"])
+
+    monkeypatch.setattr(
+        "app.routers.crosswalk.extract_crosswalk_pdf_pages",
+        Mock(side_effect=PdfTextExtractionError("Could not extract test PDF.")),
+    )
+    response = request(
+        "POST",
+        "/api/v1/crosswalk",
+        headers=sales_headers,
+        json={
+            "source_system": f"extraction-error-{uuid4()}",
+            "source_account_id": str(uuid4()),
+            "account_id": str(ACCOUNT_ABC_VIETNAM_ID),
+            "source_pdf_upload_id": str(upload_id),
+        },
+    )
+    assert response.status_code == 422
+
+    try:
+        with SessionLocal() as db:
+            assert db.query(Crosswalk).filter_by(source_pdf_upload_id=upload_id).count() == 0
+            assert db.query(PdfText).filter_by(crosswalk_source_pdf_id=upload_id).count() == 0
+    finally:
+        with SessionLocal() as db:
+            db.query(CrosswalkSourcePdf).filter_by(id=upload_id).delete()
+            db.commit()
+
+
 def test_crosswalk_upload_rejects_unsafe_pdf(tmp_path: Path, monkeypatch) -> None:
     monkeypatch.setattr("app.routers.crosswalk.config.UPLOAD_DIR", tmp_path / "uploads")
     sales_headers = login_headers("sales@songnhat.com.vn", "SecurePass123!")
@@ -348,6 +505,39 @@ def test_crosswalk_upload_rejects_unsafe_pdf(tmp_path: Path, monkeypatch) -> Non
 
     assert response.status_code == 422
     assert response.json()["detail"] == "Prompt injection detected"
+    assert not (tmp_path / "uploads" / "crosswalk").exists()
+
+
+def test_crosswalk_upload_rejects_invalid_format_and_oversized_pdf(
+    tmp_path: Path,
+    monkeypatch,
+) -> None:
+    monkeypatch.setattr("app.routers.crosswalk.config.UPLOAD_DIR", tmp_path / "uploads")
+    sales_headers = login_headers("sales@songnhat.com.vn", "SecurePass123!")
+
+    invalid_format = request(
+        "POST",
+        "/api/v1/crosswalk/pdf",
+        headers=sales_headers,
+        files={"file": ("source.txt", b"not a pdf", "application/pdf")},
+    )
+    assert invalid_format.status_code == 400
+    invalid_content_type = request(
+        "POST",
+        "/api/v1/crosswalk/pdf",
+        headers=sales_headers,
+        files={"file": ("source.pdf", b"not a pdf", "text/plain")},
+    )
+    assert invalid_content_type.status_code == 400
+
+    monkeypatch.setattr("app.routers.crosswalk.config.MAX_UPLOAD_BYTES", 8)
+    oversized = request(
+        "POST",
+        "/api/v1/crosswalk/pdf",
+        headers=sales_headers,
+        files={"file": ("source.pdf", b"0123456789", "application/pdf")},
+    )
+    assert oversized.status_code == 413
     assert not (tmp_path / "uploads" / "crosswalk").exists()
 
 
