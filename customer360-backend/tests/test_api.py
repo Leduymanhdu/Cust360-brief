@@ -1,8 +1,9 @@
 import asyncio
 import socket
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import jwt
 import httpx
@@ -13,7 +14,16 @@ from sqlalchemy.exc import OperationalError
 import app.main as main_module
 from app import config
 from app.main import app
-from app.models import ImportJob
+from app.models import (
+    Account,
+    Briefing,
+    Citation,
+    CommercialRecord,
+    Crosswalk,
+    ImportJob,
+    PdfText,
+    UserAccountAccess,
+)
 from app.routers import admin as admin_router
 from app.mock_data import (
     ACCOUNT_ABC_VIETNAM_ID,
@@ -24,7 +34,7 @@ from app.mock_data import (
 )
 from app.services.jwt_service import create_access_token
 from app.database import SessionLocal
-from app.services.db_seeder import seed_initial_data
+from app.services.db_seeder import SERVICE_USER_ID, seed_initial_data
 
 try:
     import pymupdf
@@ -75,6 +85,12 @@ ADMIN_HEADERS = get_token_headers(
     "ADMIN",
     "SongNhat Admin",
 )
+SERVICE_HEADERS = get_token_headers(
+    str(SERVICE_USER_ID),
+    "service@songnhat.com.vn",
+    "SERVICE",
+    "Tran Thi Service",
+)
 
 
 def request(method: str, path: str, **kwargs: Any) -> httpx.Response:
@@ -101,6 +117,28 @@ def test_openapi_documents_api_contract_and_bearer_security() -> None:
     assert "/api/v1/admin/import/pdf" in document["paths"]
     assert "/api/v1/admin/users/{user_id}/revoke-access" in document["paths"]
     assert "/api/v1/briefings/{briefing_id}/export" in document["paths"]
+    evidence_operation = document["paths"]["/api/v1/accounts/{account_id}/evidence"]["get"]
+    assert evidence_operation["security"] == [{"BearerAuth": []}]
+    assert {"200", "401", "403", "404", "422"} <= set(evidence_operation["responses"])
+    assert evidence_operation["responses"]["200"]["content"]["application/json"]["schema"][
+        "$ref"
+    ] == "#/components/schemas/EvidenceListResponse"
+    for error_status in ("401", "403", "404"):
+        assert (
+            evidence_operation["responses"][error_status]["content"]["application/json"][
+                "schema"
+            ]["$ref"]
+            == "#/components/schemas/ErrorResponse"
+        )
+    evidence_schemas = document["components"]["schemas"]
+    assert "EvidenceListResponse" in evidence_schemas
+    assert "PdfEvidence" in evidence_schemas
+    assert "CommercialEvidence" in evidence_schemas
+    login_request_schema = evidence_schemas["LoginRequest"]["properties"]
+    assert login_request_schema["email"]["examples"] == ["developer@example.invalid"]
+    assert login_request_schema["password"]["examples"] == [
+        "replace-with-local-password"
+    ]
     assert "BearerAuth" in document["components"]["securitySchemes"]
     assert document["paths"]["/api/v1/accounts/search"]["get"]["security"] == [
         {"BearerAuth": []}
@@ -197,6 +235,232 @@ def test_generate_briefing_returns_accepted_and_can_be_retrieved() -> None:
     assert briefing.json()["status"] == "COMPLETED"
 
 
+def test_briefing_includes_only_usable_pdf_pages_with_approved_account_crosswalk() -> None:
+    suffix = str(uuid4())
+    approved_file = f"approved-{suffix}.pdf"
+    second_approved_file = f"second-approved-{suffix}.pdf"
+    pending_file = f"pending-{suffix}.pdf"
+    rejected_file = f"rejected-{suffix}.pdf"
+    unusable_file = f"unusable-{suffix}.pdf"
+    other_account_file = f"other-account-{suffix}.pdf"
+    crosswalk_rows = [
+        Crosswalk(
+            source_system=f"briefing-test-{suffix}",
+            source_account_id=f"source-{index}-{suffix}",
+            account_id=ACCOUNT_ABC_VIETNAM_ID,
+            source_pdf_name=file_name,
+            review_status=status,
+        )
+        for index, (status, file_name) in enumerate((
+            ("APPROVED", approved_file),
+            ("APPROVED", second_approved_file),
+            ("PENDING", pending_file),
+            ("REJECTED", rejected_file),
+            ("APPROVED", unusable_file),
+            ("APPROVED", other_account_file),
+        ))
+    ]
+    pdf_pages = [
+        PdfText(
+            id=uuid4(),
+            account_id=ACCOUNT_ABC_VIETNAM_ID,
+            file_name=approved_file,
+            file_hash=f"{'a' * 120}{index:08d}",
+            page_number=index,
+            extracted_text=f"Approved text page {index}.",
+            is_usable=True,
+        )
+        for index in (1, 2)
+    ] + [
+        PdfText(
+            id=uuid4(),
+            account_id=ACCOUNT_ABC_VIETNAM_ID,
+            file_name=second_approved_file,
+            file_hash="b" * 128,
+            page_number=1,
+            extracted_text="Another approved document page.",
+            is_usable=True,
+        ),
+        PdfText(
+            id=uuid4(),
+            account_id=ACCOUNT_ABC_VIETNAM_ID,
+            file_name=pending_file,
+            file_hash="c" * 128,
+            page_number=1,
+            extracted_text="Pending document text.",
+            is_usable=True,
+        ),
+        PdfText(
+            id=uuid4(),
+            account_id=ACCOUNT_ABC_VIETNAM_ID,
+            file_name=rejected_file,
+            file_hash="d" * 128,
+            page_number=1,
+            extracted_text="Rejected document text.",
+            is_usable=True,
+        ),
+        PdfText(
+            id=uuid4(),
+            account_id=ACCOUNT_ABC_VIETNAM_ID,
+            file_name=unusable_file,
+            file_hash="e" * 128,
+            page_number=1,
+            extracted_text="Unusable document text.",
+            is_usable=False,
+        ),
+        PdfText(
+            id=uuid4(),
+            account_id=ACCOUNT_RESTRICTED_ID,
+            file_name=other_account_file,
+            file_hash="f" * 128,
+            page_number=1,
+            extracted_text="Another account's document text.",
+            is_usable=True,
+        ),
+    ]
+    briefing_id: UUID | None = None
+
+    with SessionLocal() as db:
+        db.add_all([*crosswalk_rows, *pdf_pages])
+        db.commit()
+
+    try:
+        generated = request(
+            "POST",
+            "/api/v1/briefings/generate",
+            headers=SALES_HEADERS,
+            json={"account_id": str(ACCOUNT_ABC_VIETNAM_ID)},
+        )
+        assert generated.status_code == 200
+        briefing_id = UUID(generated.json()["briefing_id"])
+
+        briefing_response = request(
+            "GET",
+            f"/api/v1/briefings/{briefing_id}",
+            headers=SALES_HEADERS,
+        )
+        assert briefing_response.status_code == 200
+        briefing = briefing_response.json()
+        assert set(briefing["sections"]) == {
+            "account_and_site",
+            "contacts_and_roles",
+            "recent_interactions",
+            "commercial_facts",
+            "service_issues",
+            "suggested_questions_and_gaps",
+        }
+        assert "3 pages across 2 PDF file(s)" in briefing["sections"]["account_and_site"]["content"]
+        assert "No contact records" in briefing["sections"]["contacts_and_roles"]["content"]
+        assert "No interaction records" in briefing["sections"]["recent_interactions"]["content"]
+        assert "No service issue records" in briefing["sections"]["service_issues"]["content"]
+        for section_key in (
+            "contacts_and_roles",
+            "recent_interactions",
+            "commercial_facts",
+            "service_issues",
+        ):
+            assert "Approved text page" not in briefing["sections"][section_key]["content"]
+            assert "Another approved document page" not in briefing["sections"][section_key]["content"]
+
+        citations_response = request(
+            "GET",
+            f"/api/v1/briefings/{briefing_id}/citations",
+            headers=SALES_HEADERS,
+        )
+        assert citations_response.status_code == 200
+        pdf_citations = [
+            item for item in citations_response.json()["citations"]
+            if item["source_type"] == "PDF"
+        ]
+        assert {(item["source_name"], item["page_number"]) for item in pdf_citations} == {
+            (approved_file, 1),
+            (approved_file, 2),
+            (second_approved_file, 1),
+        }
+        assert {item["source_excerpt"] for item in pdf_citations} == {
+            "Approved text page 1.",
+            "Approved text page 2.",
+            "Another approved document page.",
+        }
+    finally:
+        with SessionLocal() as db:
+            if briefing_id is not None:
+                db.query(Citation).filter(Citation.briefing_id == briefing_id).delete(
+                    synchronize_session=False
+                )
+                db.query(Briefing).filter(Briefing.id == briefing_id).delete(
+                    synchronize_session=False
+                )
+            db.query(PdfText).filter(
+                PdfText.id.in_([page.id for page in pdf_pages])
+            ).delete(synchronize_session=False)
+            db.query(Crosswalk).filter(
+                Crosswalk.id.in_([mapping.id for mapping in crosswalk_rows])
+            ).delete(synchronize_session=False)
+            db.commit()
+
+
+def test_briefing_without_approved_pdf_keeps_all_sections_and_no_pdf_citations() -> None:
+    account_id = uuid4()
+    with SessionLocal() as db:
+        db.add(
+            Account(
+                id=account_id,
+                legal_name="Briefing empty PDF test account",
+                status="ACTIVE",
+            )
+        )
+        db.add(UserAccountAccess(user_id=SALES_USER_ID, account_id=account_id))
+        db.commit()
+
+    briefing_id: UUID | None = None
+    try:
+        generated = request(
+            "POST",
+            "/api/v1/briefings/generate",
+            headers=SALES_HEADERS,
+            json={"account_id": str(account_id)},
+        )
+        assert generated.status_code == 200
+        briefing_id = UUID(generated.json()["briefing_id"])
+
+        briefing_response = request(
+            "GET",
+            f"/api/v1/briefings/{briefing_id}",
+            headers=SALES_HEADERS,
+        )
+        assert briefing_response.status_code == 200
+        sections = briefing_response.json()["sections"]
+        assert len(sections) == 6
+        assert "Briefing empty PDF test account" in sections["account_and_site"]["content"]
+        assert "No commercial records" in sections["commercial_facts"]["content"]
+        assert "No structured contact" in sections["suggested_questions_and_gaps"]["content"]
+
+        citations_response = request(
+            "GET",
+            f"/api/v1/briefings/{briefing_id}/citations",
+            headers=SALES_HEADERS,
+        )
+        assert citations_response.status_code == 200
+        assert citations_response.json()["citations"] == []
+    finally:
+        with SessionLocal() as db:
+            if briefing_id is not None:
+                db.query(Citation).filter(Citation.briefing_id == briefing_id).delete(
+                    synchronize_session=False
+                )
+                db.query(Briefing).filter(Briefing.id == briefing_id).delete(
+                    synchronize_session=False
+                )
+            db.query(UserAccountAccess).filter(
+                UserAccountAccess.account_id == account_id
+            ).delete(synchronize_session=False)
+            db.query(Account).filter(Account.id == account_id).delete(
+                synchronize_session=False
+            )
+            db.commit()
+
+
 def test_account_scope_blocks_cross_account_access() -> None:
     response = request(
         "POST",
@@ -205,6 +469,246 @@ def test_account_scope_blocks_cross_account_access() -> None:
         json={"account_id": str(ACCOUNT_RESTRICTED_ID)},
     )
     assert response.status_code == 403
+
+
+def test_account_evidence_returns_scoped_commercial_and_usable_pdf_records() -> None:
+    commercial_id = uuid4()
+    second_commercial_id = uuid4()
+    other_account_commercial_id = uuid4()
+    pdf_id = uuid4()
+    unusable_pdf_id = uuid4()
+    source_system = f"TEST-ERP-{commercial_id}"
+    source_record_id = f"EVIDENCE-TEST-{commercial_id}"
+
+    with SessionLocal() as db:
+        db.add_all(
+            [
+                CommercialRecord(
+                    id=commercial_id,
+                    account_id=ACCOUNT_ABC_VIETNAM_ID,
+                    source_system=source_system,
+                    source_record_id=source_record_id,
+                    record_type="ORDER",
+                    status="CONFIRMED",
+                    currency="VND",
+                    total_amount="125000000",
+                    record_date=date(2026, 12, 1),
+                    created_at=datetime(2026, 12, 8, 8, 30, tzinfo=timezone.utc),
+                ),
+                CommercialRecord(
+                    id=second_commercial_id,
+                    account_id=ACCOUNT_ABC_VIETNAM_ID,
+                    source_system=source_system,
+                    source_record_id=f"EVIDENCE-SECOND-{commercial_id}",
+                    record_type="ORDER",
+                    status="CONFIRMED",
+                    currency="VND",
+                    total_amount="250000000",
+                    record_date=date(2026, 12, 2),
+                    created_at=datetime(2026, 12, 8, 8, 0, tzinfo=timezone.utc),
+                ),
+                CommercialRecord(
+                    id=other_account_commercial_id,
+                    account_id=ACCOUNT_RESTRICTED_ID,
+                    source_system=source_system,
+                    source_record_id=f"OUTSIDE-{commercial_id}",
+                    record_type="ORDER",
+                    status="CONFIRMED",
+                    currency="VND",
+                    total_amount="999",
+                    record_date=date(2026, 12, 1),
+                ),
+                PdfText(
+                    id=pdf_id,
+                    account_id=ACCOUNT_ABC_VIETNAM_ID,
+                    file_name="evidence-test.pdf",
+                    file_hash="a" * 128,
+                    page_number=3,
+                    extracted_text="Screened test evidence.",
+                    injection_flag=False,
+                    is_usable=True,
+                    extracted_at=datetime(2026, 12, 8, 9, 0, tzinfo=timezone.utc),
+                ),
+                PdfText(
+                    id=unusable_pdf_id,
+                    account_id=ACCOUNT_ABC_VIETNAM_ID,
+                    file_name="unusable-test.pdf",
+                    file_hash="b" * 128,
+                    page_number=4,
+                    extracted_text="Rejected evidence.",
+                    injection_flag=True,
+                    is_usable=False,
+                ),
+            ]
+        )
+        db.commit()
+
+    try:
+        response = request(
+            "GET",
+            f"/api/v1/accounts/{ACCOUNT_ABC_VIETNAM_ID}/evidence",
+            headers=SALES_HEADERS,
+            params={"limit": 50, "offset": 0},
+        )
+        assert response.status_code == 200
+        body = response.json()
+        assert body["account_id"] == str(ACCOUNT_ABC_VIETNAM_ID)
+        item_ids = {item["evidence_id"] for item in body["items"]}
+        assert str(commercial_id) in item_ids
+        assert str(second_commercial_id) in item_ids
+        assert str(pdf_id) in item_ids
+        assert str(other_account_commercial_id) not in item_ids
+        assert str(unusable_pdf_id) not in item_ids
+
+        commercial = next(
+            item for item in body["items"]
+            if item["evidence_id"] == str(commercial_id)
+        )
+        assert commercial["evidence_type"] == "COMMERCIAL"
+        assert commercial["source_id"] == source_record_id
+        assert commercial["lineage"]["source_record_id"] == source_record_id
+        assert commercial["amount"] == "125000000.00"
+
+        pdf = next(
+            item for item in body["items"]
+            if item["evidence_id"] == str(pdf_id)
+        )
+        assert pdf["evidence_type"] == "PDF"
+        assert pdf["is_usable"] is True
+        assert pdf["source_id"] == "a" * 128
+
+        filtered = request(
+            "GET",
+            f"/api/v1/accounts/{ACCOUNT_ABC_VIETNAM_ID}/evidence",
+            headers=SALES_HEADERS,
+            params={
+                "evidence_type": "COMMERCIAL",
+                "record_type": "ORDER",
+                "currency": "VND",
+                "source_system": source_system,
+                "limit": 1,
+            },
+        )
+        assert filtered.status_code == 200
+        assert all(item["evidence_type"] == "COMMERCIAL" for item in filtered.json()["items"])
+        assert any(
+            item["evidence_id"] == str(commercial_id)
+            for item in filtered.json()["items"]
+        )
+        assert filtered.json()["pagination"]["has_more"] is True
+
+        denied_sales = request(
+            "GET",
+            f"/api/v1/accounts/{ACCOUNT_RESTRICTED_ID}/evidence",
+            headers=SALES_HEADERS,
+        )
+        assert denied_sales.status_code == 403
+        denied_service = request(
+            "GET",
+            f"/api/v1/accounts/{ACCOUNT_RESTRICTED_ID}/evidence",
+            headers=SERVICE_HEADERS,
+        )
+        assert denied_service.status_code == 403
+
+        admin_response = request(
+            "GET",
+            f"/api/v1/accounts/{ACCOUNT_RESTRICTED_ID}/evidence",
+            headers=ADMIN_HEADERS,
+            params={"evidence_type": "COMMERCIAL", "source_system": source_system},
+        )
+        assert admin_response.status_code == 200
+        assert any(
+            item["evidence_id"] == str(other_account_commercial_id)
+            for item in admin_response.json()["items"]
+        )
+    finally:
+        with SessionLocal() as db:
+            for model, record_id in (
+                (CommercialRecord, commercial_id),
+                (CommercialRecord, second_commercial_id),
+                (CommercialRecord, other_account_commercial_id),
+                (PdfText, pdf_id),
+                (PdfText, unusable_pdf_id),
+            ):
+                record = db.get(model, record_id)
+                if record is not None:
+                    db.delete(record)
+            db.commit()
+
+
+def test_account_evidence_empty_response_and_authentication_errors() -> None:
+    empty_account_id = uuid4()
+    with SessionLocal() as db:
+        db.add(
+            Account(
+                id=empty_account_id,
+                legal_name="Evidence empty test account",
+                status="ACTIVE",
+            )
+        )
+        db.add(
+            UserAccountAccess(
+                user_id=SALES_USER_ID,
+                account_id=empty_account_id,
+            )
+        )
+        db.commit()
+
+    try:
+        empty = request(
+            "GET",
+            f"/api/v1/accounts/{empty_account_id}/evidence",
+            headers=SALES_HEADERS,
+        )
+        assert empty.status_code == 200
+        assert empty.json() == {
+            "account_id": str(empty_account_id),
+            "items": [],
+            "pagination": {
+                "limit": 50,
+                "offset": 0,
+                "total": 0,
+                "has_more": False,
+            },
+        }
+
+        missing_token = request(
+            "GET",
+            f"/api/v1/accounts/{ACCOUNT_ABC_VIETNAM_ID}/evidence",
+        )
+        invalid_token = request(
+            "GET",
+            f"/api/v1/accounts/{ACCOUNT_ABC_VIETNAM_ID}/evidence",
+            headers={"Authorization": "Bearer invalid-token"},
+        )
+        expired_token = create_access_token(
+            data={"sub": str(SALES_USER_ID)},
+            expires_delta=timedelta(minutes=-1),
+        )
+        expired = request(
+            "GET",
+            f"/api/v1/accounts/{ACCOUNT_ABC_VIETNAM_ID}/evidence",
+            headers={"Authorization": f"Bearer {expired_token}"},
+        )
+        assert missing_token.status_code == 401
+        assert invalid_token.status_code == 401
+        assert expired.status_code == 401
+
+        missing_account = request(
+            "GET",
+            f"/api/v1/accounts/{uuid4()}/evidence",
+            headers=ADMIN_HEADERS,
+        )
+        assert missing_account.status_code == 404
+    finally:
+        with SessionLocal() as db:
+            grant = db.get(UserAccountAccess, (SALES_USER_ID, empty_account_id))
+            account = db.get(Account, empty_account_id)
+            if grant is not None:
+                db.delete(grant)
+            if account is not None:
+                db.delete(account)
+            db.commit()
 
 
 def test_admin_import_requires_admin_and_accepts_csv() -> None:

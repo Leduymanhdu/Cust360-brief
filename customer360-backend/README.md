@@ -84,9 +84,9 @@ python -m app.migrate
 
 Migration schema nằm trong `alembic/versions`. Khi đổi schema, tạo và review
 revision trước khi áp dụng. Không chạy migration autogenerate cho đến khi
-metadata của toàn bộ bảng nghiệp vụ được đồng bộ; metadata ORM hiện chỉ khai
-báo các bảng cần cho authentication/account scope. Với DB legacy, dùng wrapper
-`python -m app.migrate`; không chạy `alembic stamp head` thủ công.
+metadata của toàn bộ bảng nghiệp vụ được đồng bộ; metadata ORM hiện mới khai
+báo một phần schema. Với DB legacy, dùng wrapper `python -m app.migrate`; không
+chạy `alembic stamp head` thủ công.
 
 ## Authentication và phân quyền
 
@@ -99,6 +99,127 @@ báo các bảng cần cho authentication/account scope. Với DB legacy, dùng 
 - Account scope được nạp từ `user_account_access` ở mỗi request; admin và
   reviewer xem các account active, người dùng khác chỉ xem account được cấp quyền.
 - API admin thu hồi quyền xóa grant tương ứng trong PostgreSQL.
+
+## Account Evidence API
+
+`GET /api/v1/accounts/{account_id}/evidence` yêu cầu Bearer JWT và kiểm tra
+account scope từ database trước khi truy vấn evidence. ADMIN được truy cập mọi
+account active theo chính sách hiện tại; SALES/SERVICE chỉ được truy cập account
+được cấp quyền. Account không tồn tại hoặc không active trả `404` sau khi caller
+qua kiểm tra quyền; account không có dữ liệu vẫn trả `200` với `items: []`.
+
+Response chứa commercial quotation/order records và PDF text đã lưu. Chỉ PDF
+với `is_usable=true` được trả về. Hỗ trợ `evidence_type` (`ALL`, `COMMERCIAL`,
+`PDF`), các bộ lọc commercial `source_system`, `record_type`, `status`,
+`currency`, và phân trang `limit` (1-100, mặc định 50) cùng `offset` (mặc định
+0). Bộ lọc commercial không loại PDF khỏi kết quả `ALL`.
+
+## Gọi API và chạy Postman collection
+
+Các request bảo vệ dùng `Authorization: Bearer <access_token>`. Login trả JWT;
+client gửi JWT đó trong header khi gọi account search và Evidence. OpenAPI tại
+`/openapi.json` mô tả schema thành công, BearerAuth, cùng lỗi `401`, `403` và
+`404` của Evidence.
+
+Ví dụ PowerShell dùng biến môi trường cho credential, không đưa mật khẩu hoặc
+token vào source:
+
+```powershell
+$baseUrl = "http://localhost:8000"
+$loginBody = @{
+    email = $env:C360_LOGIN_EMAIL
+    password = $env:C360_LOGIN_PASSWORD
+} | ConvertTo-Json
+$login = Invoke-RestMethod "$baseUrl/api/v1/auth/login" `
+    -Method Post -ContentType "application/json" -Body $loginBody
+$headers = @{ Authorization = "Bearer $($login.access_token)" }
+
+Invoke-RestMethod "$baseUrl/api/v1/accounts/search?q=ABC" -Headers $headers
+Invoke-RestMethod "$baseUrl/api/v1/accounts/$env:C360_ACCOUNT_ID/evidence" `
+    -Headers $headers
+```
+
+Request minh họa login (placeholder, không phải thông tin đăng nhập):
+
+```json
+{
+  "email": "developer@example.invalid",
+  "password": "<local-password>"
+}
+```
+
+Response minh họa đã ẩn token:
+
+```json
+{
+  "access_token": "<redacted>",
+  "token_type": "Bearer",
+  "expires_in": 900,
+  "user": {
+    "id": "<user-id>",
+    "email": "developer@example.invalid",
+    "role": "SALES",
+    "full_name": "Example User"
+  }
+}
+```
+
+Account search nhận `q` và trả danh sách trong account scope của caller. Evidence
+nhận `account_id` cùng các filter/pagination ở trên; PDF trong kết quả chỉ có
+`is_usable: true`. Ví dụ request/response dùng dữ liệu minh họa:
+
+```http
+GET {{base_url}}/api/v1/accounts/search?q=Example
+Authorization: Bearer {{access_token}}
+```
+
+Response Evidence của account không có record:
+
+```json
+{
+  "results": [
+    {
+      "id": "00000000-0000-4000-8000-000000000002",
+      "legal_name": "Example Account Ltd",
+      "tax_code": null,
+      "industry": "Example",
+      "status": "ACTIVE",
+      "match_status": "SINGLE"
+    }
+  ],
+  "requires_manual_selection": false
+}
+```
+
+```http
+GET {{base_url}}/api/v1/accounts/00000000-0000-4000-8000-000000000001/evidence?limit=50&offset=0
+Authorization: Bearer {{access_token}}
+```
+
+```json
+{
+  "account_id": "00000000-0000-4000-8000-000000000001",
+  "items": [],
+  "pagination": {
+    "limit": 50,
+    "offset": 0,
+    "total": 0,
+    "has_more": false
+  }
+}
+```
+
+Evidence trả `401` khi thiếu/sai token, `403` khi account ngoài scope, và `404`
+khi account không tồn tại (sau kiểm tra quyền). Các schema response và status này
+cũng được mô tả trong OpenAPI/Swagger.
+
+Import `postman/Customer360-Dev.postman_collection.json` và
+`postman/Customer360-Dev.postman_environment.json` vào Postman. Điền
+`login_email` và `login_password` trong environment cục bộ (không export hoặc
+commit credential/token), chọn environment rồi chạy collection. Login lưu token
+vào `access_token` trong environment; collection tiếp tục kiểm tra account
+search, Evidence thành công, account ngoài scope (`403`) và request không token
+(`401`). Kết quả chạy dev được ghi trong `postman/DEV-RUN-RESULTS.md`.
 
 ## Crosswalk mapping và review
 

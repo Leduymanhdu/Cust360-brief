@@ -2,6 +2,7 @@
 
 import uuid
 from datetime import date, datetime, timezone
+from decimal import Decimal
 
 from sqlalchemy import (
     BigInteger,
@@ -214,8 +215,9 @@ class CommercialRecord(Base):
     record_type: Mapped[str] = mapped_column(String(30), nullable=False)
     status: Mapped[str] = mapped_column(String(30), nullable=False)
     currency: Mapped[str] = mapped_column(CHAR(3), nullable=False)
-    total_amount: Mapped[float] = mapped_column(Numeric(20, 2), nullable=False)
+    total_amount: Mapped[Decimal] = mapped_column(Numeric(20, 2), nullable=False)
     record_date: Mapped[date] = mapped_column(Date, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, nullable=False)
 
 
 class PdfText(Base):
