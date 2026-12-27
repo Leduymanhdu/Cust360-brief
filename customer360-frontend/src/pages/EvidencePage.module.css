@@ -39,7 +39,13 @@
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
   gap: var(--space-4);
+  align-items: end;
   margin-bottom: var(--space-5);
+}
+
+.filterActions {
+  display: flex;
+  justify-content: flex-start;
 }
 
 .errorCard {
