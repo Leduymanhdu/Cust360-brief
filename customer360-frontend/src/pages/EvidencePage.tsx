@@ -64,6 +64,16 @@ function formatAmount(item: ApiEvidenceItem): string {
   return item.currency ? `${amount} ${item.currency}` : amount;
 }
 
+type ErrorKind = 'network' | 'unauthorized' | 'forbidden' | 'not_found' | 'generic';
+
+const ERROR_TITLE: Record<ErrorKind, string> = {
+  network: 'Lỗi kết nối mạng',
+  unauthorized: 'Phiên đăng nhập hết hạn',
+  forbidden: 'Không có quyền truy cập',
+  not_found: 'Không tìm thấy tài khoản',
+  generic: 'Không tải được bằng chứng',
+};
+
 function EvidenceDetail({ item }: { item: ApiEvidenceItem }) {
   if (item.source_type === 'PDF') {
     const eligible = isEligiblePdf(item);
@@ -88,7 +98,7 @@ function EvidenceDetail({ item }: { item: ApiEvidenceItem }) {
             <dd>{item.source_id || 'Không có dữ liệu'}</dd>
           </div>
           <div className={styles.fact}>
-            <dt>Crosswalk</dt>
+            <dt>Trạng thái duyệt (Crosswalk)</dt>
             <dd>
               {item.crosswalk_status ? (
                 <Badge variant={CROSSWALK_META[item.crosswalk_status].variant}>
@@ -99,16 +109,31 @@ function EvidenceDetail({ item }: { item: ApiEvidenceItem }) {
               )}
             </dd>
           </div>
+          <div className={styles.fact}>
+            <dt>Khả dụng (usable)</dt>
+            <dd>
+              {eligible ? (
+                <Badge variant="success">Khả dụng</Badge>
+              ) : (
+                <Badge variant="warning">Không khả dụng</Badge>
+              )}
+            </dd>
+          </div>
         </dl>
         {eligible ? (
-          <div className={styles.excerptBlock}>
-            <p className={styles.excerptLabel}>Văn bản trích xuất</p>
-            {item.excerpt ? (
-              <blockquote className={styles.excerpt}>{item.excerpt}</blockquote>
-            ) : (
-              <p className={styles.muted}>Không có văn bản trích xuất cho nguồn này.</p>
-            )}
-          </div>
+          <>
+            <div className={styles.excerptBlock}>
+              <p className={styles.excerptLabel}>Văn bản trích xuất</p>
+              {item.excerpt ? (
+                <blockquote className={styles.excerpt}>{item.excerpt}</blockquote>
+              ) : (
+                <p className={styles.muted}>Không có văn bản trích xuất cho nguồn này.</p>
+              )}
+            </div>
+            <p className={styles.muted}>
+              Backend hiện chưa cung cấp API xem/tải tệp PDF gốc cho Evidence; trang này hiển thị văn bản trích xuất đã kiểm duyệt.
+            </p>
+          </>
         ) : null}
       </>
     );
@@ -187,11 +212,14 @@ export default function EvidencePage({ token, accountName, onBack }: EvidencePag
   const [data, setData] = useState<EvidenceListResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [forbidden, setForbidden] = useState(false);
+  const [errorKind, setErrorKind] = useState<ErrorKind | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
   const [selected, setSelected] = useState<ApiEvidenceItem | null>(null);
   const [targetNotFound, setTargetNotFound] = useState(false);
   const autoOpenedTargetRef = useRef('');
+  const prevAccountIdRef = useRef(accountId);
+
+  const hasActiveFilters = Boolean(sourceType || recordType || targetSourceId || page > 1);
 
   const updateParams = useCallback(
     (updates: Record<string, string | null>) => {
@@ -211,9 +239,27 @@ export default function EvidencePage({ token, accountName, onBack }: EvidencePag
     else navigate('/accounts');
   }, [onBack, navigate, accountId]);
 
+  const handleResetFilters = useCallback(() => {
+    setSelected(null);
+    setTargetNotFound(false);
+    autoOpenedTargetRef.current = '';
+    setSearchParams({}, { replace: true });
+  }, [setSearchParams]);
+
   useEffect(() => {
+    const accountChanged = prevAccountIdRef.current !== accountId;
+    if (accountChanged) {
+      prevAccountIdRef.current = accountId;
+      setData(null);
+      setSelected(null);
+      setTargetNotFound(false);
+      autoOpenedTargetRef.current = '';
+    }
+
     if (!accountId) {
+      setData(null);
       setLoading(false);
+      setErrorKind('generic');
       setError('Thiếu mã tài khoản để tra cứu bằng chứng.');
       return;
     }
@@ -222,7 +268,7 @@ export default function EvidencePage({ token, accountName, onBack }: EvidencePag
     async function load() {
       setLoading(true);
       setError('');
-      setForbidden(false);
+      setErrorKind(null);
       try {
         const result = await apiClient.getAccountEvidence(token, accountId, {
           sourceType,
@@ -235,10 +281,20 @@ export default function EvidencePage({ token, accountName, onBack }: EvidencePag
       } catch (reason) {
         if (!active) return;
         setData(null);
-        if (reason instanceof ApiError && reason.status === 403) {
-          setForbidden(true);
+        if (reason instanceof ApiError && reason.status === 401) {
+          setErrorKind('unauthorized');
+          setError('Phiên đăng nhập đã hết hạn hoặc không hợp lệ (HTTP 401). Vui lòng đăng nhập lại.');
+        } else if (reason instanceof ApiError && reason.status === 403) {
+          setErrorKind('forbidden');
           setError('Bạn không có quyền truy cập tài khoản này (HTTP 403).');
+        } else if (reason instanceof ApiError && reason.status === 404) {
+          setErrorKind('not_found');
+          setError('Không tìm thấy tài khoản trong phạm vi được cấp quyền (HTTP 404).');
+        } else if (reason instanceof TypeError) {
+          setErrorKind('network');
+          setError('Không thể kết nối tới máy chủ để tải bằng chứng. Vui lòng kiểm tra mạng và thử lại.');
         } else {
+          setErrorKind('generic');
           setError(reason instanceof Error ? reason.message : 'Không tải được bằng chứng.');
         }
       } finally {
@@ -251,8 +307,9 @@ export default function EvidencePage({ token, accountName, onBack }: EvidencePag
     };
   }, [accountId, token, sourceType, recordType, page, reloadKey]);
 
-  const items = data?.items ?? [];
-  const total = data?.total ?? 0;
+  const scopedData = data && data.account_id === accountId ? data : null;
+  const items = scopedData?.items ?? [];
+  const total = scopedData?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
   useEffect(() => {
@@ -261,12 +318,12 @@ export default function EvidencePage({ token, accountName, onBack }: EvidencePag
       autoOpenedTargetRef.current = '';
       return;
     }
-    if (loading || error || !data) return;
+    if (loading || error || !scopedData) return;
 
     const targetKey = `${accountId}|${sourceType}|${targetSourceId}|${targetSourcePage ?? ''}|${page}`;
     if (autoOpenedTargetRef.current === targetKey) return;
 
-    const matches = data.items.filter(
+    const matches = scopedData.items.filter(
       (item) =>
         (item.id === targetSourceId || item.source_id === targetSourceId) &&
         (!sourceType || item.source_type === sourceType),
@@ -284,7 +341,7 @@ export default function EvidencePage({ token, accountName, onBack }: EvidencePag
       setSelected(null);
       setTargetNotFound(true);
     }
-  }, [accountId, data, error, loading, page, sourceType, targetSourceId, targetSourcePage]);
+  }, [accountId, error, loading, page, scopedData, sourceType, targetSourceId, targetSourcePage]);
 
   const columns: TableColumn<ApiEvidenceItem>[] = [
     {
@@ -394,15 +451,32 @@ export default function EvidencePage({ token, accountName, onBack }: EvidencePag
           name="source-type"
           value={sourceType}
           options={SOURCE_TYPE_OPTIONS}
-          onChange={(event) => updateParams({ type: event.target.value, page: null })}
+          onChange={(event) => {
+            const nextType = event.target.value;
+            updateParams({
+              type: nextType,
+              record: nextType === 'PDF' ? null : recordType,
+              page: null,
+            });
+          }}
         />
         <Select
           label="Loại bản ghi thương mại"
           name="record-type"
           value={recordType}
+          disabled={sourceType === 'PDF'}
           options={RECORD_TYPE_OPTIONS}
           onChange={(event) => updateParams({ record: event.target.value, page: null })}
         />
+        <div className={styles.filterActions}>
+          <Button
+            variant="secondary"
+            disabled={!hasActiveFilters}
+            onClick={handleResetFilters}
+          >
+            Đặt lại bộ lọc
+          </Button>
+        </div>
       </section>
 
       {!error && !loading && targetNotFound && targetSourceId ? (
@@ -427,13 +501,19 @@ export default function EvidencePage({ token, accountName, onBack }: EvidencePag
       {error ? (
         <section className={styles.errorCard}>
           <Alert
-            variant={forbidden ? 'warning' : 'error'}
-            title={forbidden ? 'Không có quyền truy cập' : 'Không tải được bằng chứng'}
+            variant={
+              errorKind === 'forbidden' || errorKind === 'unauthorized' ? 'warning' : 'error'
+            }
+            title={errorKind ? ERROR_TITLE[errorKind] : ERROR_TITLE.generic}
           >
             {error}
           </Alert>
           <div className={styles.errorActions}>
-            {!forbidden ? (
+            {errorKind === 'unauthorized' ? (
+              <Button variant="primary" onClick={() => navigate('/login')}>
+                Đăng nhập lại
+              </Button>
+            ) : errorKind !== 'forbidden' && errorKind !== 'not_found' ? (
               <Button variant="primary" onClick={() => setReloadKey((key) => key + 1)}>
                 Thử lại
               </Button>
@@ -472,7 +552,7 @@ export default function EvidencePage({ token, accountName, onBack }: EvidencePag
                   size="sm"
                   variant="secondary"
                   aria-label="Trang sau"
-                  disabled={!data?.has_more}
+                  disabled={!scopedData?.has_more}
                   onClick={() => updateParams({ page: String(page + 1) })}
                 >
                   Sau

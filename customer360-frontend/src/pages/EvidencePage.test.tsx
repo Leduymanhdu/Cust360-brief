@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useNavigate } from 'react-router-dom';
 import EvidencePage from './EvidencePage';
 import { apiClient, ApiError } from '../services/apiClient';
 import type { ApiEvidenceItem, EvidenceListResponse } from '../types/api';
@@ -189,6 +189,10 @@ describe('EvidencePage flows', () => {
     expect(within(dialog).getByText(/ABC Vietnam Ltd manufacturing facility overview/)).toBeInTheDocument();
     expect(within(dialog).getByText('Trang 3')).toBeInTheDocument();
     expect(within(dialog).getByText('Crosswalk đã duyệt')).toBeInTheDocument();
+    expect(within(dialog).getByText('Khả dụng')).toBeInTheDocument();
+    expect(
+      within(dialog).getByText(/chưa cung cấp API xem\/tải tệp PDF gốc/i),
+    ).toBeInTheDocument();
   });
 
   it('does not expose ineligible PDF text when Crosswalk is not approved', async () => {
@@ -230,6 +234,10 @@ describe('EvidencePage flows', () => {
     expect(within(dialog).getByText('Trang 3')).toBeInTheDocument();
     expect(within(dialog).getByText(/ABC Vietnam Ltd manufacturing facility overview/)).toBeInTheDocument();
     expect(within(dialog).getByText('Crosswalk đã duyệt')).toBeInTheDocument();
+    expect(within(dialog).getByText('Khả dụng')).toBeInTheDocument();
+    expect(
+      within(dialog).getByText(/chưa cung cấp API xem\/tải tệp PDF gốc/i),
+    ).toBeInTheDocument();
   });
 
   it('warns and does not open a wrong source when source_id is missing or inaccessible', async () => {
@@ -269,6 +277,170 @@ describe('EvidencePage flows', () => {
     fireEvent.keyDown(document, { key: 'Escape' });
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+  });
+
+  it('shows a distinct 401 unauthorized state with re-login action', async () => {
+    vi.spyOn(apiClient, 'getAccountEvidence').mockRejectedValue(
+      new ApiError('Authentication required.', 401),
+    );
+
+    renderPage();
+
+    await waitFor(() => {
+      expect(screen.getByText('Phiên đăng nhập hết hạn')).toBeInTheDocument();
+    });
+    expect(
+      screen.getByText(/Phiên đăng nhập đã hết hạn hoặc không hợp lệ \(HTTP 401\)/),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Đăng nhập lại' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Thử lại' })).not.toBeInTheDocument();
+  });
+
+  it('shows a distinct network error state and allows retrying', async () => {
+    const spy = vi
+      .spyOn(apiClient, 'getAccountEvidence')
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockResolvedValueOnce(response());
+
+    renderPage();
+
+    await waitFor(() => {
+      expect(screen.getByText('Lỗi kết nối mạng')).toBeInTheDocument();
+    });
+    expect(
+      screen.getByText(/Không thể kết nối tới máy chủ để tải bằng chứng/),
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Thử lại' }));
+
+    await waitFor(() => {
+      expect(screen.getByText('abc-vietnam-overview.pdf')).toBeInTheDocument();
+    });
+    expect(spy).toHaveBeenCalledTimes(2);
+  });
+
+  it('clears previous account evidence when switching accounts', async () => {
+    let resolveAcc2: (value: EvidenceListResponse) => void = () => {};
+    const acc2Promise = new Promise<EvidenceListResponse>((resolve) => {
+      resolveAcc2 = resolve;
+    });
+
+    vi.spyOn(apiClient, 'getAccountEvidence').mockImplementation((_tok, accountId) => {
+      if (accountId === 'acc-1') return Promise.resolve(response());
+      return acc2Promise;
+    });
+
+    function Switcher() {
+      const navigate = useNavigate();
+      return (
+        <button type="button" onClick={() => navigate('/accounts/acc-2/evidence')}>
+          Chuyển sang acc-2
+        </button>
+      );
+    }
+
+    render(
+      <MemoryRouter initialEntries={['/accounts/acc-1/evidence']}>
+        <Switcher />
+        <Routes>
+          <Route path="/accounts/:accountId/evidence" element={<EvidencePage token="tok" />} />
+        </Routes>
+      </MemoryRouter>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('abc-vietnam-overview.pdf')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Chuyển sang acc-2' }));
+
+    expect(screen.queryByText('abc-vietnam-overview.pdf')).not.toBeInTheDocument();
+    expect(screen.getByText(/Đang tải dữ liệu/)).toBeInTheDocument();
+
+    resolveAcc2(
+      response({
+        account_id: 'acc-2',
+        items: [
+          {
+            ...ORDER_ITEM,
+            id: 'ev-acc2-1',
+            source_name: 'ERP Account 2',
+            source_id: 'ORD-ACC2',
+          },
+        ],
+        total: 1,
+      }),
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('ERP Account 2')).toBeInTheDocument();
+    });
+    expect(screen.queryByText('abc-vietnam-overview.pdf')).not.toBeInTheDocument();
+  });
+
+  it('resets active filters and returns to page 1', async () => {
+    const spy = vi
+      .spyOn(apiClient, 'getAccountEvidence')
+      .mockResolvedValue(response({ total: 40, has_more: true }));
+
+    renderPage('/accounts/acc-1/evidence?type=COMMERCIAL&record=ORDER&page=2');
+
+    await waitFor(() => {
+      expect(spy).toHaveBeenCalledWith('tok', 'acc-1', {
+        sourceType: 'COMMERCIAL',
+        recordType: 'ORDER',
+        page: 2,
+        pageSize: 20,
+      });
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Đặt lại bộ lọc' }));
+
+    await waitFor(() => {
+      expect(spy).toHaveBeenLastCalledWith('tok', 'acc-1', {
+        sourceType: '',
+        recordType: '',
+        page: 1,
+        pageSize: 20,
+      });
+    });
+  });
+
+  it('navigates between next and previous pages', async () => {
+    const spy = vi
+      .spyOn(apiClient, 'getAccountEvidence')
+      .mockImplementation((_tok, _accId, query) =>
+        Promise.resolve(
+          response({
+            page: query?.page ?? 1,
+            total: 40,
+            has_more: (query?.page ?? 1) === 1,
+          }),
+        ),
+      );
+
+    renderPage();
+    await waitFor(() => expect(screen.getByText('abc-vietnam-overview.pdf')).toBeInTheDocument());
+
+    fireEvent.click(screen.getByRole('button', { name: 'Trang sau' }));
+    await waitFor(() => {
+      expect(spy).toHaveBeenLastCalledWith('tok', 'acc-1', {
+        sourceType: '',
+        recordType: '',
+        page: 2,
+        pageSize: 20,
+      });
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Trang trước' }));
+    await waitFor(() => {
+      expect(spy).toHaveBeenLastCalledWith('tok', 'acc-1', {
+        sourceType: '',
+        recordType: '',
+        page: 1,
+        pageSize: 20,
+      });
     });
   });
 });
