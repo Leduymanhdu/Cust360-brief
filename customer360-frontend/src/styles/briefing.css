@@ -27,10 +27,10 @@
 }
 
 .briefing-page {
-  width: min(1200px, calc(100% - 40px));
+  width: min(1240px, calc(100% - 40px));
   min-height: 0;
   margin: 0 auto;
-  padding: var(--space-8) 0 var(--space-12);
+  padding: var(--space-6) 0 var(--space-12);
 }
 
 .briefing-header {
@@ -62,11 +62,18 @@
 
 .page-kicker,
 .section-eyebrow {
-  margin: 0 0 var(--space-1);
-  color: var(--color-text-muted);
+  display: inline-flex;
+  align-items: center;
+  margin: 0 0 var(--space-2);
+  padding: 3px 10px;
+  border: 1px solid var(--color-primary-border);
+  border-radius: var(--radius-pill);
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
   font-size: var(--font-size-xs);
   font-weight: var(--font-weight-bold);
-  letter-spacing: 0.1em;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 
 .header-main h1 {
@@ -109,12 +116,18 @@
 
 .briefing-kpi-card {
   display: grid;
-  gap: var(--space-1);
-  padding: var(--space-3) var(--space-4);
+  gap: 4px;
+  padding: var(--space-4) var(--space-5);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
   background: var(--color-surface);
   box-shadow: var(--shadow-xs);
+  transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+.briefing-kpi-card:hover {
+  border-color: var(--color-border-strong);
+  box-shadow: var(--shadow-sm);
 }
 
 .briefing-kpi-label {
@@ -127,8 +140,9 @@
 
 .briefing-kpi-value {
   color: var(--color-text-strong);
-  font-size: var(--font-size-md);
-  font-weight: var(--font-weight-bold);
+  font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-extrabold);
+  font-variant-numeric: tabular-nums;
 }
 
 .briefing-toc {
@@ -190,16 +204,16 @@
 
 .button-primary {
   color: #fff;
-  background: #1769aa;
+  background: var(--color-primary);
 }
 
 .button-primary:hover {
-  background: #10598f;
+  background: var(--color-primary-hover);
 }
 
 .button-primary:focus-visible,
 .briefing-page a:focus-visible {
-  outline: 3px solid #9bc9f3;
+  outline: 3px solid var(--color-focus);
   outline-offset: 2px;
 }
 
@@ -211,11 +225,17 @@
 
 .card {
   min-width: 0;
-  padding: 23px 24px;
-  border: 1px solid #e2e8f0;
-  border-radius: 10px;
-  background: #fff;
-  box-shadow: 0 1px 2px rgb(22 43 77 / 3%);
+  padding: var(--space-6);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-xs);
+  transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+.card:hover {
+  border-color: var(--color-border-strong);
+  box-shadow: var(--shadow-sm);
 }
 
 .section-heading {
@@ -228,8 +248,8 @@
 
 .section-heading h2 {
   margin: 0;
-  color: #1c3556;
-  font-family: "Segoe UI", Arial, sans-serif;
+  color: var(--color-text-strong);
+  font-family: var(--font-family-base);
   font-size: 1.2rem;
   font-weight: 700;
   letter-spacing: -0.02em;
