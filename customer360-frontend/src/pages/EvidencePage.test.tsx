@@ -249,7 +249,9 @@ describe('EvidencePage flows', () => {
       expect(screen.getByText('Không tìm thấy nguồn trích dẫn')).toBeInTheDocument();
     });
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    expect(screen.getByText(/deleted-or-ineligible-id/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/Không tìm thấy bằng chứng khớp với mã nguồn.*deleted-or-ineligible-id/),
+    ).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Xem tất cả bằng chứng' }));
     await waitFor(() => {

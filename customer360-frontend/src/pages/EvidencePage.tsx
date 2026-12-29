@@ -39,6 +39,16 @@ const CROSSWALK_META: Record<'PENDING' | 'APPROVED' | 'REJECTED', { label: strin
   REJECTED: { label: 'Crosswalk bị từ chối', variant: 'error' },
 };
 
+type ErrorKind = 'network' | 'unauthorized' | 'forbidden' | 'not_found' | 'generic';
+
+const ERROR_TITLE: Record<ErrorKind, string> = {
+  network: 'Lỗi kết nối mạng',
+  unauthorized: 'Phiên đăng nhập hết hạn',
+  forbidden: 'Không có quyền truy cập',
+  not_found: 'Không tìm thấy tài khoản',
+  generic: 'Không tải được bằng chứng',
+};
+
 /**
  * Chỉ hiển thị văn bản PDF khi tài khoản sở hữu nguồn, văn bản khả dụng
  * (is_usable ở backend) và Crosswalk của nguồn đã APPROVED.
@@ -64,15 +74,64 @@ function formatAmount(item: ApiEvidenceItem): string {
   return item.currency ? `${amount} ${item.currency}` : amount;
 }
 
-type ErrorKind = 'network' | 'unauthorized' | 'forbidden' | 'not_found' | 'generic';
+function ArrowLeftIcon() {
+  return (
+    <svg
+      className={styles.inlineIcon}
+      width="15"
+      height="15"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M19 12H5" />
+      <path d="m12 19-7-7 7-7" />
+    </svg>
+  );
+}
 
-const ERROR_TITLE: Record<ErrorKind, string> = {
-  network: 'Lỗi kết nối mạng',
-  unauthorized: 'Phiên đăng nhập hết hạn',
-  forbidden: 'Không có quyền truy cập',
-  not_found: 'Không tìm thấy tài khoản',
-  generic: 'Không tải được bằng chứng',
-};
+function RefreshIcon() {
+  return (
+    <svg
+      className={styles.inlineIcon}
+      width="14"
+      height="14"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" />
+      <path d="M21 3v5h-5" />
+    </svg>
+  );
+}
+
+function ShieldIcon() {
+  return (
+    <svg
+      className={styles.inlineIcon}
+      width="13"
+      height="13"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2.2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+    </svg>
+  );
+}
 
 function EvidenceDetail({ item }: { item: ApiEvidenceItem }) {
   if (item.source_type === 'PDF') {
@@ -80,46 +139,50 @@ function EvidenceDetail({ item }: { item: ApiEvidenceItem }) {
     return (
       <>
         {eligible ? null : (
-          <Alert variant="warning" title="Nguồn không đủ điều kiện">
-            Chỉ hiển thị văn bản PDF khi tài khoản sở hữu nguồn, văn bản khả dụng và Crosswalk đã được APPROVED.
-          </Alert>
+          <div className={styles.detailAlert}>
+            <Alert variant="warning" title="Nguồn không đủ điều kiện">
+              Chỉ hiển thị văn bản PDF khi tài khoản sở hữu nguồn, văn bản khả dụng và Crosswalk đã được APPROVED.
+            </Alert>
+          </div>
         )}
-        <dl className={styles.facts}>
-          <div className={styles.fact}>
-            <dt>Tên file</dt>
-            <dd>{item.source_name || 'Không có dữ liệu'}</dd>
-          </div>
-          <div className={styles.fact}>
-            <dt>Trang</dt>
-            <dd>{item.page_number != null ? `Trang ${item.page_number}` : 'Không xác định'}</dd>
-          </div>
-          <div className={styles.fact}>
-            <dt>Định danh nguồn</dt>
-            <dd>{item.source_id || 'Không có dữ liệu'}</dd>
-          </div>
-          <div className={styles.fact}>
-            <dt>Trạng thái duyệt (Crosswalk)</dt>
-            <dd>
-              {item.crosswalk_status ? (
-                <Badge variant={CROSSWALK_META[item.crosswalk_status].variant}>
-                  {CROSSWALK_META[item.crosswalk_status].label}
-                </Badge>
-              ) : (
-                'Không có dữ liệu'
-              )}
-            </dd>
-          </div>
-          <div className={styles.fact}>
-            <dt>Khả dụng (usable)</dt>
-            <dd>
-              {eligible ? (
-                <Badge variant="success">Khả dụng</Badge>
-              ) : (
-                <Badge variant="warning">Không khả dụng</Badge>
-              )}
-            </dd>
-          </div>
-        </dl>
+        <div className={styles.factsCard}>
+          <dl className={styles.facts}>
+            <div className={`${styles.fact} ${styles.factFull}`}>
+              <dt>Tên file</dt>
+              <dd>{item.source_name || 'Không có dữ liệu'}</dd>
+            </div>
+            <div className={styles.fact}>
+              <dt>Trang</dt>
+              <dd>{item.page_number != null ? `Trang ${item.page_number}` : 'Không xác định'}</dd>
+            </div>
+            <div className={styles.fact}>
+              <dt>Khả dụng (usable)</dt>
+              <dd>
+                {eligible ? (
+                  <Badge variant="success">Khả dụng</Badge>
+                ) : (
+                  <Badge variant="warning">Không khả dụng</Badge>
+                )}
+              </dd>
+            </div>
+            <div className={`${styles.fact} ${styles.factFull}`}>
+              <dt>Trạng thái duyệt (Crosswalk)</dt>
+              <dd>
+                {item.crosswalk_status ? (
+                  <Badge variant={CROSSWALK_META[item.crosswalk_status].variant}>
+                    {CROSSWALK_META[item.crosswalk_status].label}
+                  </Badge>
+                ) : (
+                  'Không có dữ liệu'
+                )}
+              </dd>
+            </div>
+            <div className={`${styles.fact} ${styles.factFull}`}>
+              <dt>Định danh nguồn</dt>
+              <dd className={styles.mono}>{item.source_id || 'Không có dữ liệu'}</dd>
+            </div>
+          </dl>
+        </div>
         {eligible ? (
           <>
             <div className={styles.excerptBlock}>
@@ -130,7 +193,7 @@ function EvidenceDetail({ item }: { item: ApiEvidenceItem }) {
                 <p className={styles.muted}>Không có văn bản trích xuất cho nguồn này.</p>
               )}
             </div>
-            <p className={styles.muted}>
+            <p className={styles.apiNote}>
               Backend hiện chưa cung cấp API xem/tải tệp PDF gốc cho Evidence; trang này hiển thị văn bản trích xuất đã kiểm duyệt.
             </p>
           </>
@@ -141,32 +204,34 @@ function EvidenceDetail({ item }: { item: ApiEvidenceItem }) {
 
   return (
     <>
-      <dl className={styles.facts}>
-        <div className={styles.fact}>
-          <dt>Hệ thống nguồn</dt>
-          <dd>{item.source_name || 'Không có dữ liệu'}</dd>
-        </div>
-        <div className={styles.fact}>
-          <dt>Mã bản ghi</dt>
-          <dd>{item.source_id || 'Không có dữ liệu'}</dd>
-        </div>
-        <div className={styles.fact}>
-          <dt>Loại bản ghi</dt>
-          <dd>{item.record_type || 'Không xác định'}</dd>
-        </div>
-        <div className={styles.fact}>
-          <dt>Trạng thái</dt>
-          <dd>{item.status || 'Không xác định'}</dd>
-        </div>
-        <div className={styles.fact}>
-          <dt>Ngày bản ghi</dt>
-          <dd>{formatDate(item.source_date)}</dd>
-        </div>
-        <div className={styles.fact}>
-          <dt>Giá trị</dt>
-          <dd>{formatAmount(item)}</dd>
-        </div>
-      </dl>
+      <div className={styles.factsCard}>
+        <dl className={styles.facts}>
+          <div className={`${styles.fact} ${styles.factFull}`}>
+            <dt>Hệ thống nguồn</dt>
+            <dd>{item.source_name || 'Không có dữ liệu'}</dd>
+          </div>
+          <div className={styles.fact}>
+            <dt>Loại bản ghi</dt>
+            <dd>{item.record_type || 'Không xác định'}</dd>
+          </div>
+          <div className={styles.fact}>
+            <dt>Trạng thái</dt>
+            <dd>{item.status || 'Không xác định'}</dd>
+          </div>
+          <div className={styles.fact}>
+            <dt>Ngày bản ghi</dt>
+            <dd>{formatDate(item.source_date)}</dd>
+          </div>
+          <div className={styles.fact}>
+            <dt>Giá trị</dt>
+            <dd>{formatAmount(item)}</dd>
+          </div>
+          <div className={`${styles.fact} ${styles.factFull}`}>
+            <dt>Mã bản ghi</dt>
+            <dd className={styles.mono}>{item.source_id || 'Không có dữ liệu'}</dd>
+          </div>
+        </dl>
+      </div>
       <div className={styles.excerptBlock}>
         <p className={styles.excerptLabel}>Tóm tắt bản ghi</p>
         {item.excerpt ? (
@@ -311,6 +376,8 @@ export default function EvidencePage({ token, accountName, onBack }: EvidencePag
   const items = scopedData?.items ?? [];
   const total = scopedData?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const pdfCountOnPage = items.filter((item) => item.source_type === 'PDF').length;
+  const commercialCountOnPage = items.filter((item) => item.source_type === 'COMMERCIAL').length;
 
   useEffect(() => {
     if (!targetSourceId) {
@@ -366,12 +433,15 @@ export default function EvidencePage({ token, accountName, onBack }: EvidencePag
     {
       key: 'date',
       header: 'Trang / Ngày',
-      render: (item) =>
-        item.source_type === 'PDF'
-          ? item.page_number != null
-            ? `Trang ${item.page_number}`
-            : '—'
-          : formatDate(item.source_date),
+      render: (item) => (
+        <span className={styles.pageCell}>
+          {item.source_type === 'PDF'
+            ? item.page_number != null
+              ? `Trang ${item.page_number}`
+              : '—'
+            : formatDate(item.source_date)}
+        </span>
+      ),
     },
     {
       key: 'status',
@@ -433,50 +503,161 @@ export default function EvidencePage({ token, accountName, onBack }: EvidencePag
     <main className={styles.page}>
       <header className={styles.header}>
         <nav aria-label="Breadcrumb" className={styles.breadcrumb}>
-          <button className="text-button" type="button" onClick={handleBack}>
-            Quay lại
+          <button className={styles.backButton} type="button" onClick={handleBack}>
+            <ArrowLeftIcon />
+            <span>Quay lại</span>
           </button>
         </nav>
-        <p className={styles.eyebrow}>BẰNG CHỨNG TÀI KHOẢN</p>
-        <h1 className={styles.title}>Bằng chứng</h1>
-        <p className={styles.subtitle}>
-          {accountName ? `${accountName} · ` : ''}
-          Văn bản PDF và bản ghi thương mại thuộc tài khoản trong phạm vi được cấp quyền.
-        </p>
+
+        <div className={styles.headerRow}>
+          <div className={styles.headerMeta}>
+            <p className={styles.eyebrow}>
+              <ShieldIcon />
+              <span>BẰNG CHỨNG TÀI KHOẢN</span>
+            </p>
+            <h1 className={styles.title}>Bằng chứng</h1>
+            <p className={styles.subtitle}>
+              {accountName ? `${accountName} · ` : ''}
+              Văn bản PDF và bản ghi thương mại thuộc tài khoản trong phạm vi được cấp quyền.
+            </p>
+          </div>
+
+          <div className={styles.headerActions}>
+            {accountId ? (
+              <span className={styles.scopePill} title="Phạm vi tài khoản do backend kiểm soát">
+                Phạm vi: <code>{accountId}</code>
+              </span>
+            ) : null}
+            <Button
+              size="sm"
+              variant="secondary"
+              disabled={loading || !accountId}
+              onClick={() => setReloadKey((key) => key + 1)}
+            >
+              <RefreshIcon />
+              <span>Làm mới</span>
+            </Button>
+          </div>
+        </div>
       </header>
 
-      <section className={styles.filters} aria-label="Bộ lọc bằng chứng">
-        <Select
-          label="Loại bằng chứng"
-          name="source-type"
-          value={sourceType}
-          options={SOURCE_TYPE_OPTIONS}
-          onChange={(event) => {
-            const nextType = event.target.value;
-            updateParams({
-              type: nextType,
-              record: nextType === 'PDF' ? null : recordType,
-              page: null,
-            });
-          }}
-        />
-        <Select
-          label="Loại bản ghi thương mại"
-          name="record-type"
-          value={recordType}
-          disabled={sourceType === 'PDF'}
-          options={RECORD_TYPE_OPTIONS}
-          onChange={(event) => updateParams({ record: event.target.value, page: null })}
-        />
-        <div className={styles.filterActions}>
-          <Button
-            variant="secondary"
-            disabled={!hasActiveFilters}
-            onClick={handleResetFilters}
-          >
-            Đặt lại bộ lọc
-          </Button>
+      {!error ? (
+        <section className={styles.kpiGrid} aria-label="Tổng quan bằng chứng">
+          <div className={styles.kpiCard}>
+            <span className={styles.kpiLabel}>
+              <span className={`${styles.kpiDot} ${styles.kpiDotNavy}`} aria-hidden="true" />
+              Tổng bằng chứng
+            </span>
+            <span className={styles.kpiValue}>{loading ? '—' : total}</span>
+            <span className={styles.kpiHint}>Theo bộ lọc hiện tại</span>
+          </div>
+          <div className={styles.kpiCard}>
+            <span className={styles.kpiLabel}>
+              <span className={`${styles.kpiDot} ${styles.kpiDotPrimary}`} aria-hidden="true" />
+              Tài liệu PDF
+            </span>
+            <span className={styles.kpiValue}>{loading ? '—' : pdfCountOnPage}</span>
+            <span className={styles.kpiHint}>Trên trang này</span>
+          </div>
+          <div className={styles.kpiCard}>
+            <span className={styles.kpiLabel}>
+              <span className={`${styles.kpiDot} ${styles.kpiDotIndigo}`} aria-hidden="true" />
+              Thương mại
+            </span>
+            <span className={styles.kpiValue}>{loading ? '—' : commercialCountOnPage}</span>
+            <span className={styles.kpiHint}>Trên trang này</span>
+          </div>
+          <div className={styles.kpiCard}>
+            <span className={styles.kpiLabel}>
+              <span className={`${styles.kpiDot} ${styles.kpiDotSuccess}`} aria-hidden="true" />
+              Trang hiện tại
+            </span>
+            <span className={styles.kpiValue}>{loading ? '—' : `${page}/${totalPages}`}</span>
+            <span className={styles.kpiHint}>Tối đa {PAGE_SIZE} dòng/trang</span>
+          </div>
+        </section>
+      ) : null}
+
+      <section className={styles.filterCard} aria-label="Bộ lọc bằng chứng">
+        <div className={styles.filters}>
+          <Select
+            label="Loại bằng chứng"
+            name="source-type"
+            value={sourceType}
+            options={SOURCE_TYPE_OPTIONS}
+            onChange={(event) => {
+              const nextType = event.target.value;
+              updateParams({
+                type: nextType,
+                record: nextType === 'PDF' ? null : recordType,
+                page: null,
+              });
+            }}
+          />
+          <Select
+            label="Loại bản ghi thương mại"
+            name="record-type"
+            value={recordType}
+            disabled={sourceType === 'PDF'}
+            options={RECORD_TYPE_OPTIONS}
+            onChange={(event) => updateParams({ record: event.target.value, page: null })}
+          />
+          <div className={styles.filterActions}>
+            <Button
+              variant="secondary"
+              disabled={!hasActiveFilters}
+              onClick={handleResetFilters}
+            >
+              Đặt lại bộ lọc
+            </Button>
+          </div>
         </div>
+
+        {sourceType || recordType || targetSourceId ? (
+          <div className={styles.chipBar} aria-label="Bộ lọc đang áp dụng">
+            <span className={styles.chipLabel}>Đang lọc:</span>
+            {sourceType ? (
+              <span className={styles.chip}>
+                Loại: {SOURCE_TYPE_LABEL[sourceType]}
+                <button
+                  type="button"
+                  className={styles.chipRemove}
+                  aria-label="Xóa lọc loại bằng chứng"
+                  onClick={() => updateParams({ type: null, page: null })}
+                >
+                  ×
+                </button>
+              </span>
+            ) : null}
+            {recordType ? (
+              <span className={styles.chip}>
+                Bản ghi: {recordType}
+                <button
+                  type="button"
+                  className={styles.chipRemove}
+                  aria-label="Xóa lọc loại bản ghi"
+                  onClick={() => updateParams({ record: null, page: null })}
+                >
+                  ×
+                </button>
+              </span>
+            ) : null}
+            {targetSourceId ? (
+              <span className={styles.chip}>
+                Nguồn: {targetSourceId}
+                {targetSourcePage != null ? ` (trang ${targetSourcePage})` : ''}
+                <button
+                  type="button"
+                  className={styles.chipRemove}
+                  aria-label="Xóa lọc mã nguồn"
+                  onClick={() => updateParams({ source_id: null, source_page: null })}
+                >
+                  ×
+                </button>
+              </span>
+            ) : null}
+          </div>
+        ) : null}
       </section>
 
       {!error && !loading && targetNotFound && targetSourceId ? (
@@ -524,7 +705,14 @@ export default function EvidencePage({ token, accountName, onBack }: EvidencePag
           </div>
         </section>
       ) : (
-        <>
+        <section className={styles.tableCard} aria-label="Danh sách bằng chứng">
+          <div className={styles.tableHeader}>
+            <h2 className={styles.tableTitle}>Danh sách bằng chứng</h2>
+            <span className={styles.tableMeta}>
+              {loading ? 'Đang tải…' : `${items.length} / ${total} bản ghi`}
+            </span>
+          </div>
+
           <Table
             columns={columns}
             data={items}
@@ -560,7 +748,7 @@ export default function EvidencePage({ token, accountName, onBack }: EvidencePag
               </div>
             </nav>
           ) : null}
-        </>
+        </section>
       )}
 
       <Drawer
