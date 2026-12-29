@@ -32,6 +32,12 @@ export interface ApiAccount {
   sites?: ApiSite[];
 }
 
+export interface AccountCreatePayload {
+  legal_name: string;
+  tax_code?: string | null;
+  industry?: string | null;
+}
+
 export interface AccountSearchResponse {
   results: ApiAccount[];
   requires_manual_selection: boolean;
@@ -86,6 +92,8 @@ export interface ApiCitation {
   validation_status: 'PENDING' | 'VALID' | 'INVALID' | 'REJECTED';
   source_name?: string;
   source_date?: string | null;
+  file_hash?: string | null;
+  crosswalk_id?: string | null;
 }
 
 export interface CitationsResponse {
@@ -266,4 +274,18 @@ export interface CrosswalkPdfUploadResponse {
   upload_id: string;
   file_name: string;
   review_status: 'PENDING';
+}
+
+export interface UnmappedCrosswalkPdf {
+  upload_id: string;
+  file_name: string;
+  uploaded_by: string;
+  created_at: string;
+}
+
+export interface CrosswalkMappingDraft {
+  source_system: string;
+  source_account_id: string;
+  source_account_name?: string | null;
+  account_id: string;
 }

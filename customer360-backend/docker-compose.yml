@@ -8,7 +8,9 @@ services:
     environment:
       APP_ENV: ${APP_ENV:-development}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://localhost:5173,http://127.0.0.1:3000,http://127.0.0.1:5173}
-      DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg://customer360:local-dev-only@postgres:5432/customer360}
+      # The API container connects to the Compose PostgreSQL service. DATABASE_URL
+      # in the developer .env may point to an external database and is not used here.
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-customer360}:${POSTGRES_PASSWORD:-local-dev-only}@postgres:5432/${POSTGRES_DB:-customer360}
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:-customer360-local-development-secret-change-me}
       JWT_ALGORITHM: ${JWT_ALGORITHM:-HS256}
       JWT_ACCESS_TOKEN_EXPIRE_MINUTES: ${JWT_ACCESS_TOKEN_EXPIRE_MINUTES:-15}

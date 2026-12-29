@@ -15,11 +15,13 @@ from app.database import get_db
 from app.models import Account, Crosswalk, CrosswalkSourcePdf
 from app.schemas import (
     CrosswalkCreateRequest,
+    CrosswalkMappingDraftRequest,
     CrosswalkPdfUploadResponse,
     CrosswalkResponse,
     CrosswalkReviewRequest,
     CrosswalkReviewStatus,
     ErrorResponse,
+    UnmappedCrosswalkPdfResponse,
     UserRole,
 )
 from app.security import check_account_access, require_role
@@ -128,6 +130,83 @@ def list_crosswalk_mappings(
         query = query.filter(Crosswalk.review_status == review_status.value)
 
     return [_response(row) for row in query.order_by(Crosswalk.created_at.desc()).all()]
+
+
+@router.get(
+    "/uploads/unmapped",
+    response_model=list[UnmappedCrosswalkPdfResponse],
+    summary="List uploaded Crosswalk PDFs that still need a human mapping",
+    dependencies=[Depends(review_access)],
+)
+def list_unmapped_crosswalk_pdfs(db: Session = Depends(get_db)) -> list[UnmappedCrosswalkPdfResponse]:
+    mapped_upload_ids = db.query(Crosswalk.source_pdf_upload_id).filter(
+        Crosswalk.source_pdf_upload_id.isnot(None)
+    )
+    rows = (
+        db.query(CrosswalkSourcePdf)
+        .filter(~CrosswalkSourcePdf.id.in_(mapped_upload_ids))
+        .order_by(CrosswalkSourcePdf.created_at.desc())
+        .all()
+    )
+    return [
+        UnmappedCrosswalkPdfResponse(
+            upload_id=row.id,
+            file_name=row.file_name,
+            uploaded_by=row.uploaded_by,
+            created_at=row.created_at,
+        )
+        for row in rows
+    ]
+
+
+@router.get(
+    "/uploads/{upload_id}/pdf",
+    summary="Download an uploaded PDF that has not yet been mapped",
+    dependencies=[Depends(review_access)],
+    responses={401: {"model": ErrorResponse}, 403: {"model": ErrorResponse}, 404: {"model": ErrorResponse}},
+)
+def download_unmapped_crosswalk_pdf(upload_id: UUID, db: Session = Depends(get_db)) -> FileResponse:
+    source_pdf = db.query(CrosswalkSourcePdf).filter(CrosswalkSourcePdf.id == upload_id).first()
+    if source_pdf is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Crosswalk PDF not found.")
+    if db.query(Crosswalk.id).filter(Crosswalk.source_pdf_upload_id == upload_id).first() is not None:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="This PDF already has a mapping.")
+    return FileResponse(
+        _resolve_pdf_path(source_pdf),
+        media_type="application/pdf",
+        filename=_safe_file_name(source_pdf.file_name),
+    )
+
+
+@router.post(
+    "/uploads/{upload_id}/mapping",
+    response_model=CrosswalkResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Create a pending Crosswalk mapping after a human identifies the PDF source",
+    responses={401: {"model": ErrorResponse}, 403: {"model": ErrorResponse}, 404: {"model": ErrorResponse}, 409: {"model": ErrorResponse}},
+)
+def create_mapping_for_uploaded_pdf(
+    upload_id: UUID,
+    payload: CrosswalkMappingDraftRequest,
+    user: dict = Depends(create_access),
+    db: Session = Depends(get_db),
+) -> CrosswalkResponse:
+    source_pdf = db.query(CrosswalkSourcePdf).filter(CrosswalkSourcePdf.id == upload_id).first()
+    if source_pdf is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Uploaded Crosswalk PDF not found.")
+    if db.query(Crosswalk.id).filter(Crosswalk.source_pdf_upload_id == upload_id).first() is not None:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="This PDF is already attached to a mapping.")
+    return create_crosswalk_mapping(
+        CrosswalkCreateRequest(
+            source_system=payload.source_system,
+            source_account_id=payload.source_account_id,
+            source_account_name=payload.source_account_name,
+            account_id=payload.account_id,
+            source_pdf_upload_id=upload_id,
+        ),
+        user,
+        db,
+    )
 
 
 @router.post(

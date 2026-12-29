@@ -42,6 +42,8 @@ const PDF_CITATION: ApiCitation = {
   page_number: 3,
   source_excerpt: 'ABC Vietnam Ltd - manufacturing facility overview.',
   validation_status: 'VALID',
+  file_hash: 'sha256-demo-pdf-hash',
+  crosswalk_id: 'crosswalk-demo-id',
 };
 
 const COMMERCIAL_CITATION: ApiCitation = {
@@ -103,8 +105,12 @@ describe('BriefingPage flows', () => {
       expect(screen.getByText(/ABC_Vietnam_overview\.pdf/)).toBeInTheDocument();
     });
     expect(screen.getByText(/Trang 3/)).toBeInTheDocument();
+    screen.getAllByRole('button', { name: /Xem ngu/ })[0].click();
+    const sourceDialog = await screen.findByRole('dialog');
+    expect(sourceDialog).toHaveTextContent('sha256-demo-pdf-hash');
+    expect(sourceDialog).toHaveTextContent('crosswalk-demo-id');
     expect(screen.getByText(/Order Management System/)).toBeInTheDocument();
-    expect(screen.getByText(/Tài liệu PDF/)).toBeInTheDocument();
+    expect(screen.getAllByText(/Tài liệu PDF/)[0]).toBeInTheDocument();
     expect(screen.getAllByText(/Đã xác minh/).length).toBeGreaterThan(0);
   });
 

@@ -5,7 +5,7 @@ import { Button } from '../../components/ui/Button';
 import { Card } from '../../components/ui/Card';
 import { Table, type TableColumn } from '../../components/ui/Table';
 import { apiClient, ApiError } from '../../services/apiClient';
-import type { ImportJobResponse, UserRole } from '../../types/api';
+import type { CrosswalkPdfUploadResponse, ImportJobResponse, UserRole } from '../../types/api';
 import styles from './AdminPages.module.css';
 
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
@@ -78,11 +78,16 @@ export function ImportPage({ token, userRole }: { token: string; userRole: UserR
   const [error, setError] = useState('');
   const [forbidden, setForbidden] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [crosswalkBusy, setCrosswalkBusy] = useState(false);
+  const [crosswalkUpload, setCrosswalkUpload] = useState<CrosswalkPdfUploadResponse | null>(null);
+  const [crosswalkError, setCrosswalkError] = useState('');
   const [sessionJobs, setSessionJobs] = useState<SessionImportRecord[]>([]);
 
   function handlePickedFile(picked: File | null) {
     setResult(null);
     setError('');
+    setCrosswalkUpload(null);
+    setCrosswalkError('');
     setForbidden(false);
     if (!picked) {
       setFile(null);
@@ -140,6 +145,20 @@ export function ImportPage({ token, userRole }: { token: string; userRole: UserR
       }
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function submitCrosswalkUpload() {
+    if (!file || !file.name.toLowerCase().endsWith('.pdf') || crosswalkBusy) return;
+    setCrosswalkBusy(true);
+    setCrosswalkError('');
+    setCrosswalkUpload(null);
+    try {
+      setCrosswalkUpload(await apiClient.uploadCrosswalkPdf(token, file));
+    } catch (reason) {
+      setCrosswalkError(reason instanceof Error ? reason.message : 'Không đưa được PDF vào hàng chờ Crosswalk.');
+    } finally {
+      setCrosswalkBusy(false);
     }
   }
 
@@ -256,6 +275,36 @@ export function ImportPage({ token, userRole }: { token: string; userRole: UserR
             {error}
           </Alert>
         ) : null}
+      </Card>
+
+      <Card>
+        <p className={styles.eyebrow}>QUY TRÌNH DUYỆT ACCOUNT MAPPING</p>
+        <h2 className={styles.sectionTitle}>Đưa PDF vào hàng chờ Crosswalk</h2>
+        <p>
+          Luồng này lưu PDF sau security validation để Data Steward xem tài liệu, xác định nguồn và Account, rồi tạo mapping chờ reviewer duyệt.
+          Nếu chưa biết Account hoặc mã nguồn, vẫn có thể gửi PDF vào hàng chờ mà không gán đại.
+        </p>
+        {file && !file.name.toLowerCase().endsWith('.pdf') ? (
+          <Alert variant="warning">Hàng chờ Crosswalk chỉ nhận PDF.</Alert>
+        ) : null}
+        {crosswalkError ? <Alert variant="error" title="Không gửi được PDF">{crosswalkError}</Alert> : null}
+        {crosswalkUpload ? (
+          <Alert variant="success" title="PDF đã vào hàng chờ Crosswalk">
+            {crosswalkUpload.file_name} đang chờ Data Steward xác định nguồn và Account. Mở{' '}
+            <a href="/steward/crosswalk">Duyệt Crosswalk Mapping</a> để xem PDF trong mục “PDF chưa gắn Account”.
+          </Alert>
+        ) : null}
+        <div className={styles.actions}>
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => void submitCrosswalkUpload()}
+            loading={crosswalkBusy}
+            disabled={!file || !file.name.toLowerCase().endsWith('.pdf') || busy || crosswalkBusy}
+          >
+            {crosswalkBusy ? 'Đang kiểm tra và đưa vào hàng chờ…' : 'Gửi PDF vào quy trình duyệt Crosswalk'}
+          </Button>
+        </div>
       </Card>
 
       {!result && !busy && !error ? (

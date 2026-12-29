@@ -12,12 +12,16 @@ from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 from starlette.concurrency import run_in_threadpool
+from sqlalchemy import func
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app import config
 from app.database import get_db
 from app.models import Account, ImportJob, User, UserAccountAccess
 from app.schemas import (
+    AccountCreateRequest,
+    AccountSummary,
     ErrorResponse,
     CrosswalkPdfPreviewResponse,
     ImportJobResponse,
@@ -42,6 +46,58 @@ CSV_CONTENT_TYPES = {
     "application/vnd.ms-excel",
     "application/octet-stream",
 }
+
+
+@router.post(
+    "/accounts",
+    response_model=AccountSummary,
+    status_code=status.HTTP_201_CREATED,
+    summary="Create an active customer Account",
+    responses={
+        401: {"model": ErrorResponse},
+        403: {"model": ErrorResponse},
+        409: {"model": ErrorResponse, "description": "An Account with the same legal name or tax code already exists."},
+    },
+)
+def create_account(
+    payload: AccountCreateRequest,
+    admin: dict = Depends(require_admin),
+    db: Session = Depends(get_db),
+) -> AccountSummary:
+    legal_name = payload.legal_name.strip()
+    if db.query(Account.id).filter(func.lower(Account.legal_name) == legal_name.casefold()).first():
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="An Account with this legal name already exists.")
+
+    tax_code = payload.tax_code
+    if tax_code:
+        normalized_tax_code = "".join(tax_code.split()).casefold()
+        existing_tax_code = db.query(Account.id).filter(
+            func.lower(func.regexp_replace(Account.tax_code, r"\s+", "", "g")) == normalized_tax_code
+        ).first()
+        if existing_tax_code:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="An Account with this tax code already exists.")
+
+    account = Account(
+        legal_name=legal_name,
+        tax_code=tax_code,
+        industry=payload.industry,
+        status="ACTIVE",
+    )
+    db.add(account)
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="An Account with this tax code already exists.") from exc
+    db.refresh(account)
+    return AccountSummary(
+        id=account.id,
+        legal_name=account.legal_name,
+        tax_code=account.tax_code,
+        industry=account.industry,
+        status=account.status,
+        match_status="SINGLE",
+    )
 SOURCE_ACCOUNT_ID_LABELS = (
     r"source[\s_-]+account[\s_-]+(?:id|number|no\.?)",
     r"customer[\s_-]+(?:id|number|no\.?)",

@@ -130,6 +130,23 @@ export function EvidencePanel({
             </div>
           </dl>
 
+          {citation.source_type === 'PDF' && (citation.file_hash || citation.crosswalk_id) ? (
+            <dl className={styles.facts} aria-label="Thông tin truy vết PDF">
+              {citation.file_hash ? (
+                <div className={styles.fact}>
+                  <dt>Mã băm file</dt>
+                  <dd>{citation.file_hash}</dd>
+                </div>
+              ) : null}
+              {citation.crosswalk_id ? (
+                <div className={styles.fact}>
+                  <dt>Crosswalk ID</dt>
+                  <dd>{citation.crosswalk_id}</dd>
+                </div>
+              ) : null}
+            </dl>
+          ) : null}
+
           <div className={styles.excerptBlock}>
             <p className={styles.excerptLabel}>Đoạn trích</p>
             {citation.source_excerpt ? (

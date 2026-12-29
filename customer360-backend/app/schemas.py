@@ -88,6 +88,36 @@ class AccountSummary(APIModel):
     match_status: Literal["EXACT", "AMBIGUOUS", "SINGLE"] = "SINGLE"
 
 
+class AccountCreateRequest(APIModel):
+    legal_name: str = Field(min_length=1, max_length=500)
+    tax_code: str | None = Field(default=None, max_length=100)
+    industry: str | None = Field(default=None, max_length=255)
+
+    @field_validator("legal_name")
+    @classmethod
+    def _clean_legal_name(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("Legal name cannot be blank.")
+        return cleaned
+
+    @field_validator("tax_code")
+    @classmethod
+    def _clean_tax_code(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = "".join(value.split())
+        return cleaned or None
+
+    @field_validator("industry")
+    @classmethod
+    def _clean_industry(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = value.strip()
+        return cleaned or None
+
+
 class AccountSearchResponse(APIModel):
     results: list[AccountSummary]
     requires_manual_selection: bool = Field(
@@ -287,6 +317,22 @@ class CrosswalkCreateRequest(APIModel):
     source_pdf_upload_id: UUID = Field(
         description="Identifier returned by POST /api/v1/crosswalk/pdf."
     )
+
+
+class CrosswalkMappingDraftRequest(APIModel):
+    """Human-confirmed source identity and Account for an uploaded PDF."""
+
+    source_system: str = Field(min_length=1, max_length=100)
+    source_account_id: str = Field(min_length=1, max_length=255)
+    source_account_name: str | None = Field(default=None, max_length=500)
+    account_id: UUID
+
+
+class UnmappedCrosswalkPdfResponse(APIModel):
+    upload_id: UUID
+    file_name: str
+    uploaded_by: UUID
+    created_at: datetime
 
 
 class CrosswalkPdfUploadResponse(APIModel):

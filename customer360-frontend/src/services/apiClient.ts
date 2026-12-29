@@ -1,9 +1,12 @@
 import type {
+  AccountCreatePayload,
   AccountEvidenceQuery,
+  ApiAccount,
   AccountSearchResponse,
   ApiBriefing,
   CitationsResponse,
   CrosswalkMapping,
+  CrosswalkMappingDraft,
   CrosswalkPdfUploadResponse,
   CrosswalkReviewStatus,
   EvidenceListResponse,
@@ -13,6 +16,7 @@ import type {
   LoginResponse,
   RevokeAccessRequest,
   RevokeAccessResponse,
+  UnmappedCrosswalkPdf,
 } from '../types/api';
 import { buildMockAccountEvidenceResponse } from '../data/evidence.mock';
 
@@ -110,6 +114,13 @@ export const apiClient = {
     );
   },
 
+  createAccount(token: string, payload: AccountCreatePayload) {
+    return request<ApiAccount>('/admin/accounts', token, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
   /**
    * Truy vấn Evidence (PDF text & commercial records) theo Account theo contract KAN-34.
    * Luôn gọi API thật; chỉ dùng mock KAN-34 khi DEV và bật VITE_USE_MOCK_EVIDENCE=true.
@@ -164,6 +175,31 @@ export const apiClient = {
       method: 'POST',
       body: form,
     });
+  },
+
+  getUnmappedCrosswalkPdfs(token: string) {
+    return request<UnmappedCrosswalkPdf[]>('/crosswalk/uploads/unmapped', token);
+  },
+
+  createMappingForUploadedCrosswalkPdf(
+    token: string,
+    uploadId: string,
+    payload: CrosswalkMappingDraft,
+  ) {
+    return request<CrosswalkMapping>(
+      `/crosswalk/uploads/${encodeURIComponent(uploadId)}/mapping`,
+      token,
+      { method: 'POST', body: JSON.stringify(payload) },
+    );
+  },
+
+  downloadUnmappedCrosswalkPdf(token: string, uploadId: string, fileName: string) {
+    return downloadFile(
+      `/crosswalk/uploads/${encodeURIComponent(uploadId)}/pdf`,
+      token,
+      fileName,
+      'Tải PDF Crosswalk thất bại',
+    );
   },
 
   reviewCrosswalkMapping(
