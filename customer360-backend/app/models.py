@@ -16,8 +16,10 @@ from sqlalchemy import (
     Numeric,
     String,
     Text,
+    Index,
     UniqueConstraint,
     Uuid,
+    text as sql_text,
 )
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -201,6 +203,158 @@ class ImportJob(Base):
         DateTime(timezone=True), default=_now, onupdate=_now, nullable=False
     )
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class FactExtractionRun(Base):
+    """One provider run over eligible pages of an approved Crosswalk PDF."""
+
+    __tablename__ = "fact_extraction_runs"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('QUEUED', 'RUNNING', 'COMPLETED', 'PARTIAL_FAILED', 'FAILED')",
+            name="ck_fact_extraction_run_status",
+        ),
+        CheckConstraint(
+            "pages_total >= 0 AND pages_processed >= 0 AND facts_created >= 0",
+            name="ck_fact_extraction_run_counts_nonnegative",
+        ),
+        Index(
+            "uq_fact_extraction_run_idempotency",
+            "idempotency_key",
+            unique=True,
+            postgresql_where=sql_text("idempotency_key IS NOT NULL"),
+        ),
+        Index(
+            "idx_fact_extraction_runs_account_status_created",
+            "account_id",
+            "status",
+            "created_at",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    account_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("accounts.id", ondelete="RESTRICT"), nullable=False
+    )
+    crosswalk_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("crosswalk.id", ondelete="RESTRICT"), nullable=False
+    )
+    source_pdf_upload_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("crosswalk_source_pdfs.id", ondelete="RESTRICT"), nullable=False
+    )
+    file_hash: Mapped[str] = mapped_column(String(128), nullable=False)
+    contract_version: Mapped[str] = mapped_column(String(20), default="1.0", nullable=False)
+    provider: Mapped[str] = mapped_column(String(50), nullable=False)
+    model: Mapped[str] = mapped_column(String(100), nullable=False)
+    prompt_version: Mapped[str] = mapped_column(String(50), nullable=False)
+    status: Mapped[str] = mapped_column(String(20), default="QUEUED", nullable=False)
+    pages_total: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    pages_processed: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    facts_created: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    idempotency_key: Mapped[str | None] = mapped_column(String(128))
+    error_code: Mapped[str | None] = mapped_column(String(100))
+    error_message: Mapped[str | None] = mapped_column(Text)
+    requested_by: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT"), nullable=False
+    )
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, nullable=False)
+    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class ExtractedFact(Base):
+    """A proposed structured fact with immutable source lineage and review state."""
+
+    __tablename__ = "extracted_facts"
+    __table_args__ = (
+        UniqueConstraint("run_id", "pdf_text_id", "fact_index", name="uq_extracted_fact_run_page_index"),
+        CheckConstraint(
+            "section_key IN ('account_and_site', 'contacts_and_roles', 'recent_interactions', 'commercial_facts', 'service_issues')",
+            name="ck_extracted_fact_section_key",
+        ),
+        CheckConstraint(
+            "(section_key = 'account_and_site' AND fact_type IN ('account_profile', 'site')) OR "
+            "(section_key = 'contacts_and_roles' AND fact_type = 'contact') OR "
+            "(section_key = 'recent_interactions' AND fact_type = 'interaction') OR "
+            "(section_key = 'commercial_facts' AND fact_type = 'commercial_document') OR "
+            "(section_key = 'service_issues' AND fact_type = 'service_issue')",
+            name="ck_extracted_fact_section_type_pair",
+        ),
+        CheckConstraint(
+            "review_status IN ('PENDING', 'APPROVED', 'REJECTED')",
+            name="ck_extracted_fact_review_status",
+        ),
+        CheckConstraint("page_number > 0 AND fact_index >= 0", name="ck_extracted_fact_page_index"),
+        CheckConstraint("confidence >= 0 AND confidence <= 1", name="ck_extracted_fact_confidence"),
+        CheckConstraint("length(trim(evidence_quote)) > 0", name="ck_extracted_fact_quote_nonempty"),
+        Index("idx_extracted_facts_review_queue", "review_status", "account_id", "created_at"),
+        Index("idx_extracted_facts_run", "run_id"),
+        Index("idx_extracted_facts_pdf_page", "pdf_text_id", "page_number"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    run_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("fact_extraction_runs.id", ondelete="CASCADE"), nullable=False
+    )
+    account_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("accounts.id", ondelete="RESTRICT"), nullable=False
+    )
+    crosswalk_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("crosswalk.id", ondelete="RESTRICT"), nullable=False
+    )
+    source_pdf_upload_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("crosswalk_source_pdfs.id", ondelete="RESTRICT"), nullable=False
+    )
+    pdf_text_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("pdf_text.id", ondelete="RESTRICT"), nullable=False
+    )
+    page_number: Mapped[int] = mapped_column(Integer, nullable=False)
+    fact_index: Mapped[int] = mapped_column(Integer, nullable=False)
+    section_key: Mapped[str] = mapped_column(String(50), nullable=False)
+    fact_type: Mapped[str] = mapped_column(String(50), nullable=False)
+    value: Mapped[dict] = mapped_column(JSONB, nullable=False)
+    reviewed_value: Mapped[dict | None] = mapped_column(JSONB)
+    evidence_quote: Mapped[str] = mapped_column(Text, nullable=False)
+    confidence: Mapped[Decimal] = mapped_column(Numeric(4, 3), nullable=False)
+    review_status: Mapped[str] = mapped_column(String(20), default="PENDING", nullable=False)
+    reviewed_by: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL")
+    )
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, nullable=False)
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=_now, onupdate=_now, nullable=False
+    )
+
+
+class FactReviewEvent(Base):
+    """Append-only audit event for a reviewer decision or correction."""
+
+    __tablename__ = "fact_review_events"
+    __table_args__ = (
+        CheckConstraint(
+            "action IN ('APPROVE', 'REJECT', 'EDIT_AND_APPROVE')",
+            name="ck_fact_review_event_action",
+        ),
+        CheckConstraint(
+            "action = 'APPROVE' OR length(trim(coalesce(reason, ''))) > 0",
+            name="ck_fact_review_event_reason_required",
+        ),
+        Index("idx_fact_review_events_fact_created", "fact_id", "created_at"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    fact_id: Mapped[uuid.UUID] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("extracted_facts.id", ondelete="CASCADE"), nullable=False
+    )
+    actor_user_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL")
+    )
+    action: Mapped[str] = mapped_column(String(30), nullable=False)
+    previous_value: Mapped[dict | None] = mapped_column(JSONB)
+    new_value: Mapped[dict | None] = mapped_column(JSONB)
+    reason: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, nullable=False)
 
 
 class CommercialRecord(Base):
