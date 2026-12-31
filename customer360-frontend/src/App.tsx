@@ -9,6 +9,7 @@ import BriefingPage from './pages/BriefingPage';
 import EvidencePage from './pages/EvidencePage';
 import { LoginPage } from './pages/LoginPage';
 import { NotFoundPage } from './pages/NotFoundPage';
+import { RegisterPage } from './pages/RegisterPage';
 import { apiClient, sessionKeys } from './services/apiClient';
 import type { ApiAccount, ApiUser } from './types/api';
 
@@ -168,6 +169,7 @@ export default function App() {
             />
           }
         />
+        <Route path="/register" element={<RegisterPage />} />
         <Route path="*" element={<Navigate to="/login" replace />} />
       </Routes>
     );
@@ -261,6 +263,7 @@ export default function App() {
           <Routes>
             <Route path="/" element={<Navigate to="/accounts" replace />} />
             <Route path="/login" element={<Navigate to="/accounts" replace />} />
+            <Route path="/register" element={<Navigate to="/accounts" replace />} />
             <Route
               path="/accounts"
               element={

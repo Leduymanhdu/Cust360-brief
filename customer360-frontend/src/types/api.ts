@@ -15,6 +15,20 @@ export interface LoginResponse {
   user: ApiUser;
 }
 
+/** Payload cho POST /api/v1/auth/register (không cho tự chọn role hoặc Account). */
+export interface RegisterRequest {
+  email: string;
+  password: string;
+  full_name: string;
+}
+
+/** Phản hồi của POST /api/v1/auth/register. */
+export interface RegisterResponse extends LoginResponse {
+  onboarding_status?: string;
+  account_access_granted?: boolean;
+  message?: string;
+}
+
 export interface ApiSite {
   id: string;
   site_name: string;

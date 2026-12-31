@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { Link } from "react-router-dom";
 import { apiClient, ApiError } from "../services/apiClient";
 import { Input } from "../components/ui/Input";
 import { Button } from "../components/ui/Button";
@@ -141,6 +142,13 @@ export function LoginPage({ onLogin, sessionExpired = false }: LoginPageProps) {
         >
           Đăng nhập
         </Button>
+
+        <p className={styles.authSwitch}>
+          Chưa có tài khoản?{" "}
+          <Link to="/register" className={styles.authLink}>
+            Đăng ký
+          </Link>
+        </p>
 
         <p className={styles.hint}>
           Liên hệ quản trị viên nếu bạn quên mật khẩu hoặc tài khoản bị khóa.

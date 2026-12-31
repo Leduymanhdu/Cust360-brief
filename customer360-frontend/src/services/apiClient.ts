@@ -7,6 +7,8 @@ import type {
   FeedbackResponse,
   ImportJobResponse,
   LoginResponse,
+  RegisterRequest,
+  RegisterResponse,
   RevokeAccessRequest,
   RevokeAccessResponse,
 } from '../types/api';
@@ -53,10 +55,22 @@ async function request<T>(
     : await response.text();
 
   if (!response.ok) {
-    const detail =
-      typeof payload === 'object' && payload !== null && 'detail' in payload
-        ? String((payload as { detail: unknown }).detail)
-        : `Yêu cầu thất bại (HTTP ${response.status}).`;
+    let detail = `Yêu cầu thất bại (HTTP ${response.status}).`;
+    if (typeof payload === 'object' && payload !== null && 'detail' in payload) {
+      const rawDetail = (payload as { detail: unknown }).detail;
+      if (Array.isArray(rawDetail)) {
+        const messages = rawDetail
+          .map((item) =>
+            typeof item === 'object' && item !== null && 'msg' in item
+              ? String((item as { msg: unknown }).msg)
+              : String(item),
+          )
+          .filter(Boolean);
+        if (messages.length > 0) detail = messages.join('; ');
+      } else if (rawDetail != null) {
+        detail = String(rawDetail);
+      }
+    }
     if (response.status === 401) {
       sessionStorage.removeItem(TOKEN_KEY);
       sessionStorage.removeItem(USER_KEY);
@@ -72,6 +86,17 @@ export const apiClient = {
     return request<LoginResponse>('/auth/login', undefined, {
       method: 'POST',
       body: JSON.stringify({ email: email.trim(), password }),
+    });
+  },
+
+  register(payload: RegisterRequest) {
+    return request<RegisterResponse>('/auth/register', undefined, {
+      method: 'POST',
+      body: JSON.stringify({
+        email: payload.email.trim(),
+        password: payload.password,
+        full_name: payload.full_name.trim(),
+      }),
     });
   },
 
