@@ -356,6 +356,17 @@
   color: inherit;
 }
 
+.statusNote {
+  margin: 0 0 var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-left: 3px solid var(--color-warning);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  background: var(--color-warning-bg);
+  color: var(--color-warning);
+  font-size: var(--font-size-xs);
+  line-height: var(--line-height-base);
+}
+
 @media (max-width: 720px) {
   .page {
     width: calc(100% - 24px);

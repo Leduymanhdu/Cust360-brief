@@ -85,6 +85,13 @@ describe('UX-07 through UX-11 flows', () => {
         expect(screen.getByText(/chưa đồng nghĩa/i)).toBeInTheDocument();
         expect(screen.getByText(/Gate 2 · Prompt Injection/i)).toBeInTheDocument();
       });
+
+      // Bảng ghi nhận phiên hiện tại (không gọi là lịch sử DB) và hiển thị đúng status + số bản ghi
+      expect(screen.getByRole('heading', { name: 'Job trong phiên hiện tại' })).toBeInTheDocument();
+      expect(screen.queryByText(/Lịch sử và trạng thái Import Job/i)).not.toBeInTheDocument();
+      expect(screen.getByText(/chỉ lưu tạm trong phiên hiện tại/i)).toBeInTheDocument();
+      expect(screen.getAllByText('job-001').length).toBeGreaterThanOrEqual(2);
+      expect(screen.getByText('1 job')).toBeInTheDocument();
     });
   });
 

@@ -23,6 +23,7 @@ interface SessionImportRecord {
   decision: 'ACCEPT' | 'REJECT';
   status: 'PROCESSING' | 'FAILED';
   import_status: string;
+  records_received: number;
   created_at: string;
 }
 
@@ -127,6 +128,7 @@ export function ImportPage({ token, userRole }: { token: string; userRole: UserR
           decision: response.decision,
           status: response.status,
           import_status: response.import_status,
+          records_received: response.records_received,
           created_at: new Date().toLocaleTimeString('vi-VN'),
         },
         ...prev,
@@ -162,7 +164,7 @@ export function ImportPage({ token, userRole }: { token: string; userRole: UserR
   const gateEntries = result ? Object.entries(result.security_results ?? {}) : [];
 
   const sessionColumns: TableColumn<SessionImportRecord>[] = [
-    { key: 'created_at', header: 'Thời gian (phiên)' },
+    { key: 'created_at', header: 'Thời gian' },
     { key: 'file_name', header: 'Tên tệp' },
     {
       key: 'job_id',
@@ -178,7 +180,20 @@ export function ImportPage({ token, userRole }: { token: string; userRole: UserR
         </Badge>
       ),
     },
-    { key: 'status', header: 'Trạng thái hàng đợi' },
+    {
+      key: 'status',
+      header: 'Trạng thái job',
+      render: (row) => (
+        <span>
+          {row.status} · <span className={styles.mono}>{row.import_status}</span>
+        </span>
+      ),
+    },
+    {
+      key: 'records_received',
+      header: 'Bản ghi',
+      align: 'right',
+    },
   ];
 
   return (
@@ -337,20 +352,30 @@ export function ImportPage({ token, userRole }: { token: string; userRole: UserR
       ) : null}
 
       <Card>
-        <p className={styles.eyebrow}>DEPENDENCY BACKEND · LỊCH SỬ JOB</p>
-        <h2 className={styles.sectionTitle}>Lịch sử và trạng thái Import Job</h2>
-        <Alert variant="warning" title="Chưa kết nối API lịch sử Job">
-          Backend hiện mới có <code>POST /api/v1/admin/import/csv</code> và <code>POST /api/v1/admin/import/pdf</code>, chưa có endpoint{' '}
-          <code>GET /api/v1/admin/import/jobs</code> để lấy danh sách job đã lưu trong DB. Bảng dưới đây chỉ ghi nhận các job bạn vừa gửi trong phiên trình duyệt hiện tại.
-        </Alert>
-        <div style={{ marginTop: 'var(--space-4)' }}>
+        <div className={styles.header} style={{ marginBottom: 'var(--space-2)' }}>
+          <div>
+            <p className={styles.eyebrow}>PHIÊN TRÌNH DUYỆT HIỆN TẠI</p>
+            <h2 className={styles.sectionTitle} style={{ margin: 0 }}>
+              Job trong phiên hiện tại
+            </h2>
+          </div>
+          <Badge variant="neutral">{sessionJobs.length} job</Badge>
+        </div>
+        <p className={styles.statusNote} role="note">
+          Chưa kết nối API danh sách job backend (<code>GET /api/v1/admin/import/jobs</code>) — bảng này chỉ lưu tạm trong phiên hiện tại, không phải dữ liệu DB.
+        </p>
+        {sessionJobs.length === 0 ? (
+          <div className={styles.compactEmpty}>
+            <p>Chưa có job nào được gửi trong phiên hiện tại.</p>
+          </div>
+        ) : (
           <Table
             columns={sessionColumns}
             data={sessionJobs}
             rowKey={(row) => row.job_id}
             emptyMessage="Chưa có job nào được gửi trong phiên hiện tại."
           />
-        </div>
+        )}
       </Card>
     </main>
   );
