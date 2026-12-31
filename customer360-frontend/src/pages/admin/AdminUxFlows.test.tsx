@@ -155,5 +155,57 @@ describe('UX-07 through UX-11 flows', () => {
       expect(screen.getByText(/chưa triển khai API Crosswalk Review/i)).toBeInTheDocument();
       expect(screen.getByText(/tuyệt đối không tự động chọn hoặc tự gộp/i)).toBeInTheDocument();
     });
+
+    it('separates unlinked PDFs and mappings into tabs with accurate count badges', async () => {
+      const user = userEvent.setup();
+      const onOpenPdf = vi.fn();
+      const onCreateMapping = vi.fn();
+
+      render(
+        <CrosswalkReviewPage
+          userRole="ADMIN"
+          unlinkedPdfs={[
+            { id: 'pdf-1', file_name: 'pending-account.pdf', status: 'READY_FOR_REVIEW' },
+          ]}
+          mappings={[
+            {
+              id: 'cw-1',
+              source_system: 'ERP',
+              source_account_id: 'ERP-01',
+              source_account_name: 'ABC Co',
+              target_account_id: 'acc-1',
+              target_account_name: 'ABC Vietnam Ltd',
+              review_status: 'PENDING',
+              created_at: '2026-12-30T00:00:00Z',
+            },
+          ]}
+          onOpenPdf={onOpenPdf}
+          onCreateMapping={onCreateMapping}
+        />,
+      );
+
+      const pdfTab = screen.getByRole('tab', { name: /PDF chưa gắn Account.*1/i });
+      const mappingTab = screen.getByRole('tab', { name: /Crosswalk mappings.*1/i });
+      expect(pdfTab).toHaveAttribute('aria-selected', 'true');
+      expect(screen.getByText('pending-account.pdf')).toBeInTheDocument();
+
+      await user.click(screen.getByRole('button', { name: 'Mở PDF' }));
+      expect(onOpenPdf).toHaveBeenCalledTimes(1);
+      await user.click(screen.getByRole('button', { name: 'Tạo mapping' }));
+      expect(onCreateMapping).toHaveBeenCalledTimes(1);
+
+      await user.click(mappingTab);
+      expect(mappingTab).toHaveAttribute('aria-selected', 'true');
+      expect(screen.getByText('ERP-01')).toBeInTheDocument();
+    });
+
+    it('shows compact empty state with quick switch when lists are empty', async () => {
+      const user = userEvent.setup();
+      render(<CrosswalkReviewPage userRole="ADMIN" />);
+
+      expect(screen.getByText(/Không có tệp PDF nào đang chờ gắn Account/i)).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: /Xem Crosswalk mappings \(0\)/i }));
+      expect(screen.getByText(/Chưa có bản ghi Crosswalk mapping nào cần duyệt/i)).toBeInTheDocument();
+    });
   });
 });

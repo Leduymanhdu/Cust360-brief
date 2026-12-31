@@ -281,10 +281,95 @@
   color: var(--color-primary);
 }
 
+.tabList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding: var(--space-1);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface-alt);
+}
+
+.tabButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: 40px;
+  padding: 0 var(--space-4);
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--color-text-muted);
+  font-family: inherit;
+  font-size: var(--font-size-sm);
+  font-weight: var(--font-weight-semibold);
+  cursor: pointer;
+  transition: background-color var(--transition-fast), color var(--transition-fast),
+    border-color var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+.tabButton:hover {
+  color: var(--color-text-strong);
+  background: var(--color-surface);
+}
+
+.tabButton:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.tabButtonActive {
+  color: var(--color-primary);
+  background: var(--color-surface);
+  border-color: var(--color-primary-border);
+  box-shadow: var(--shadow-xs);
+}
+
+.compactEmpty {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-5);
+  border: 1px dashed var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-alt);
+  color: var(--color-text-muted);
+  font-size: var(--font-size-sm);
+}
+
+.compactEmpty p {
+  margin: 0;
+}
+
+.contractDetails {
+  margin-top: var(--space-2);
+}
+
+.contractDetails summary {
+  cursor: pointer;
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  color: inherit;
+}
+
 @media (max-width: 720px) {
   .page {
     width: calc(100% - 24px);
     padding: var(--space-4) 0 var(--space-10);
+  }
+
+  .tabList {
+    display: grid;
+    grid-template-columns: 1fr;
+  }
+
+  .tabButton {
+    justify-content: space-between;
+    width: 100%;
   }
 
   .actions {
