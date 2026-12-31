@@ -132,6 +132,10 @@
   border-radius: var(--radius-sm);
 }
 
+.linkButton {
+  text-decoration: none;
+}
+
 .ruleList {
   display: grid;
   gap: 4px;

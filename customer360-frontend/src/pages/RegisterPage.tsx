@@ -196,7 +196,7 @@ export function RegisterPage() {
             </div>
           </dl>
 
-          <Link to="/login" style={{ textDecoration: 'none' }}>
+          <Link to="/login" className={styles.linkButton}>
             <Button variant="primary" size="lg" fullWidth>
               Quay về đăng nhập
             </Button>

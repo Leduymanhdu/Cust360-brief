@@ -85,7 +85,7 @@ export function CrosswalkReviewPage({
       header: 'Thao tác',
       align: 'right',
       render: (row) => (
-        <div className={styles.actions} style={{ justifyContent: 'flex-end' }}>
+        <div className={styles.rowActions}>
           <Button
             size="sm"
             variant="secondary"
@@ -176,7 +176,7 @@ export function CrosswalkReviewPage({
       </header>
 
       <Alert variant="warning" title="Lưu ý API & Nguyên tắc duyệt thủ công">
-        <p style={{ margin: 0 }}>
+        <p className={styles.alertText}>
           Backend <strong>chưa triển khai API Crosswalk Review</strong> (vai trò hiện tại: <code>{userRole}</code>).
           Khi có mơ hồ, <strong>giao diện tuyệt đối không tự động chọn hoặc tự gộp (auto-merge) Account</strong> — Data Steward tự kiểm tra và quyết định.
         </p>
@@ -225,8 +225,8 @@ export function CrosswalkReviewPage({
           aria-labelledby="tab-unlinked-pdfs"
         >
           <Card>
-            <div className={styles.header} style={{ marginBottom: 'var(--space-3)' }}>
-              <h2 className={styles.sectionTitle} style={{ margin: 0 }}>
+            <div className={styles.cardHeader}>
+              <h2 className={`${styles.sectionTitle} ${styles.cardHeaderTitle}`}>
                 PDF chưa gắn Account
               </h2>
               <Badge variant={unlinkedPdfs.length > 0 ? 'warning' : 'neutral'}>
@@ -257,8 +257,8 @@ export function CrosswalkReviewPage({
           aria-labelledby="tab-crosswalk-mappings"
         >
           <Card>
-            <div className={styles.header} style={{ marginBottom: 'var(--space-3)' }}>
-              <h2 className={styles.sectionTitle} style={{ margin: 0 }}>
+            <div className={styles.cardHeader}>
+              <h2 className={`${styles.sectionTitle} ${styles.cardHeaderTitle}`}>
                 Danh sách Crosswalk mappings
               </h2>
               <Badge variant={mappings.length > 0 ? 'warning' : 'neutral'}>
@@ -358,7 +358,7 @@ export function CrosswalkReviewPage({
         }
       >
         <div className={styles.form}>
-          <p style={{ margin: 0 }}>
+          <p className={styles.alertText}>
             {decisionAction === 'APPROVE'
               ? 'Xác nhận gán chính thức nguồn dữ liệu này vào Account đích dự kiến.'
               : 'Từ chối ánh xạ hiện tại và yêu cầu đối soát lại từ nguồn.'}

@@ -221,8 +221,18 @@
 }
 
 .cardAction {
+  display: grid;
+  gap: var(--space-2);
   margin-top: auto;
   padding-top: var(--space-2);
+}
+
+.alertText {
+  margin: 0;
+}
+
+.alertAction {
+  margin-top: var(--space-2);
 }
 
 .empty {

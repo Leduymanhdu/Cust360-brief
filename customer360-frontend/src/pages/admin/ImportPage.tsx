@@ -352,10 +352,10 @@ export function ImportPage({ token, userRole }: { token: string; userRole: UserR
       ) : null}
 
       <Card>
-        <div className={styles.header} style={{ marginBottom: 'var(--space-2)' }}>
+        <div className={styles.cardHeader}>
           <div>
             <p className={styles.eyebrow}>PHIÊN TRÌNH DUYỆT HIỆN TẠI</p>
-            <h2 className={styles.sectionTitle} style={{ margin: 0 }}>
+            <h2 className={`${styles.sectionTitle} ${styles.cardHeaderTitle}`}>
               Job trong phiên hiện tại
             </h2>
           </div>

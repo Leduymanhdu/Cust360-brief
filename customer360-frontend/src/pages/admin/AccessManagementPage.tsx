@@ -163,18 +163,18 @@ export function AccessManagementPage({ token, userRole }: { token: string; userR
         </div>
       </header>
 
-      <Alert variant="info" title="Lưu ý bảo mật phân quyền">
-        Giao diện quản trị này chỉ là lớp hỗ trợ thao tác. Backend FastAPI luôn kiểm tra xác thực JWT và vai trò <strong>ADMIN</strong> độc lập trên endpoint{' '}
-        <code>POST /api/v1/admin/users/&#123;user_id&#125;/revoke-access</code>.
-      </Alert>
-
-      <Alert variant="warning" title="Dependency API cần Backend bổ sung để hoàn thiện danh sách chọn">
-        Backend hiện mới triển khai endpoint thu hồi quyền (<code>POST /api/v1/admin/users/&#123;user_id&#125;/revoke-access</code>) và tìm Account theo scope (<code>GET /api/v1/accounts/search</code>).
-        Để trang tự liệt kê người dùng và các quyền đang gán thay vì nhập UUID thủ công, cần bổ sung:
-        <ul style={{ margin: '8px 0 0', paddingLeft: '20px' }}>
-          <li><code>GET /api/v1/admin/users</code> — tìm kiếm / liệt kê user (<code>id, email, full_name, role, is_active</code>).</li>
-          <li><code>GET /api/v1/admin/users/&#123;user_id&#125;/access</code> — danh sách Account mà user đang được cấp quyền trong <code>user_account_access</code>.</li>
-        </ul>
+      <Alert variant="warning" title="Lưu ý quyền & Dependency API">
+        <p className={styles.alertText}>
+          UI chỉ hỗ trợ thao tác — Backend luôn kiểm tra JWT và vai trò <strong>ADMIN</strong> độc lập trên{' '}
+          <code>POST /api/v1/admin/users/&#123;user_id&#125;/revoke-access</code>.
+        </p>
+        <details className={styles.contractDetails}>
+          <summary>Xem API cần Backend bổ sung để tự liệt kê user/grant</summary>
+          <ul className={styles.bulletList}>
+            <li><code>GET /api/v1/admin/users</code> — tìm kiếm / liệt kê user (<code>id, email, full_name, role, is_active</code>).</li>
+            <li><code>GET /api/v1/admin/users/&#123;user_id&#125;/access</code> — danh sách Account mà user đang được cấp quyền trong <code>user_account_access</code>.</li>
+          </ul>
+        </details>
       </Alert>
 
       <Card>
