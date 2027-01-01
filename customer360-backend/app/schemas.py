@@ -383,3 +383,43 @@ class CommercialFacts(APIModel):
     order_total: Decimal
     record_count: int = Field(ge=0)
     as_of: date
+
+
+class CommercialCurrencySummary(APIModel):
+    currency: Literal["VND", "USD"] = Field(description="ISO 4217 currency code.")
+    quotation_total: str = Field(
+        description="Rounded quotation total formatted as a decimal string for this currency."
+    )
+    order_total: str = Field(
+        description="Rounded order total formatted as a decimal string for this currency."
+    )
+    vat_amount: str | None = Field(
+        default=None,
+        description="VAT amount when explicitly known; null while VAT policy is undetermined.",
+    )
+    vat_status: Literal["UNKNOWN"] = Field(
+        default="UNKNOWN",
+        description="Indicates whether VAT inclusion in total_amount is known.",
+    )
+
+
+class CommercialExcludedRecord(APIModel):
+    id: str = Field(description="Commercial record identifier excluded from totals.")
+    reason: Literal["STATUS_NOT_ALLOWED", "UNKNOWN_SOURCE"] = Field(
+        description="Reason the commercial record was excluded."
+    )
+
+
+class CommercialSummaryResponse(APIModel):
+    currency_summaries: list[CommercialCurrencySummary] = Field(
+        description="Per-currency commercial totals without cross-currency conversion."
+    )
+    included_records: list[str] = Field(
+        description="Commercial record IDs included in the calculated totals."
+    )
+    excluded_records: list[CommercialExcludedRecord] = Field(
+        description="Commercial records excluded from totals along with exclusion reasons."
+    )
+    calculation_rules_version: str = Field(
+        description="Version of the deterministic commercial calculation rules applied."
+    )

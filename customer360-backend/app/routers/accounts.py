@@ -9,10 +9,12 @@ from app.models import Account
 from app.schemas import (
     AccountSearchResponse,
     AccountSummary,
+    CommercialSummaryResponse,
     ErrorResponse,
     EvidenceListResponse,
 )
 from app.security import check_account_access, get_current_user
+from app.services.commercial_summary_service import get_account_commercial_summary
 from app.services.evidence_service import list_account_evidence
 from app.services.user_service import search_accounts_by_scope
 
@@ -152,3 +154,37 @@ def get_account_evidence(
         limit=limit,
         offset=offset,
     )
+
+
+@router.get(
+    "/{account_id}/commercial-summary",
+    response_model=CommercialSummaryResponse,
+    summary="Get deterministic commercial summary for an authorized account",
+    description=(
+        "Delegates all commercial totals, status filtering, and currency rounding "
+        "to the Task 2 deterministic commercial calculator. Returns separate VND "
+        "and USD summaries with zero totals matching each currency's precision "
+        "when no eligible commercial records exist."
+    ),
+    responses={
+        401: {"model": ErrorResponse, "description": "Authentication required."},
+        403: {"model": ErrorResponse, "description": "ACC-002 Account access denied."},
+        404: {"model": ErrorResponse, "description": "ACC-001 Account not found."},
+    },
+)
+def get_commercial_summary(
+    account_id: UUID,
+    user: dict = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> CommercialSummaryResponse:
+    """Return calculated commercial totals for an active account within the caller's scope."""
+    account = (
+        db.query(Account)
+        .filter(Account.id == account_id, Account.status == "ACTIVE")
+        .first()
+    )
+    if account is None:
+        raise HTTPException(status_code=404, detail="Account not found.")
+    check_account_access(user, account_id)
+
+    return get_account_commercial_summary(db, account_id=account_id)
