@@ -1,0 +1,444 @@
+{
+  "calculation_rules_version": "1.0",
+  "cases": [
+    {
+      "name": "vnd_completed_order",
+      "description": "ERP ORDER COMPLETED; status có khoảng trắng và chữ thường được chuẩn hóa.",
+      "input_records": [
+        {
+          "id": "60000000-0000-4000-8000-000000000001",
+          "account_id": "20000000-0000-4000-8000-000000000001",
+          "source_system": "ERP",
+          "source_record_id": "ERP-ORDER-001",
+          "record_type": "ORDER",
+          "status": " completed ",
+          "currency": "VND",
+          "total_amount": "1000000.00",
+          "record_date": "2026-12-01"
+        }
+      ],
+      "expected": {
+        "totals": {
+          "VND": {
+            "quotation_total": "0",
+            "order_total": "1000000"
+          },
+          "USD": {
+            "quotation_total": "0.00",
+            "order_total": "0.00"
+          }
+        },
+        "vat_amount": null,
+        "vat_status": "UNKNOWN",
+        "included_records": ["60000000-0000-4000-8000-000000000001"],
+        "excluded_records": [],
+        "calculation_rules_version": "1.0"
+      }
+    },
+    {
+      "name": "usd_confirmed_order",
+      "description": "SAP ERP ORDER CONFIRMED tính theo USD.",
+      "input_records": [
+        {
+          "id": "60000000-0000-4000-8000-000000000002",
+          "account_id": "20000000-0000-4000-8000-000000000001",
+          "source_system": "SAP ERP",
+          "source_record_id": "SAP-ORDER-001",
+          "record_type": "ORDER",
+          "status": "CONFIRMED",
+          "currency": "USD",
+          "total_amount": "25.40",
+          "record_date": "2026-12-01"
+        }
+      ],
+      "expected": {
+        "totals": {
+          "VND": {
+            "quotation_total": "0",
+            "order_total": "0"
+          },
+          "USD": {
+            "quotation_total": "0.00",
+            "order_total": "25.40"
+          }
+        },
+        "vat_amount": null,
+        "vat_status": "UNKNOWN",
+        "included_records": ["60000000-0000-4000-8000-000000000002"],
+        "excluded_records": [],
+        "calculation_rules_version": "1.0"
+      }
+    },
+    {
+      "name": "mixed_currencies",
+      "description": "Giữ riêng tổng VND và USD, không quy đổi tiền tệ.",
+      "input_records": [
+        {
+          "id": "60000000-0000-4000-8000-000000000003",
+          "account_id": "20000000-0000-4000-8000-000000000001",
+          "source_system": "ERP",
+          "source_record_id": "ERP-ORDER-002",
+          "record_type": "ORDER",
+          "status": "COMPLETED",
+          "currency": "VND",
+          "total_amount": "100.00",
+          "record_date": "2026-12-01"
+        },
+        {
+          "id": "60000000-0000-4000-8000-000000000004",
+          "account_id": "20000000-0000-4000-8000-000000000001",
+          "source_system": "SAP ERP",
+          "source_record_id": "SAP-ORDER-002",
+          "record_type": "ORDER",
+          "status": "CONFIRMED",
+          "currency": "USD",
+          "total_amount": "10.00",
+          "record_date": "2026-12-01"
+        }
+      ],
+      "expected": {
+        "totals": {
+          "VND": {
+            "quotation_total": "0",
+            "order_total": "100"
+          },
+          "USD": {
+            "quotation_total": "0.00",
+            "order_total": "10.00"
+          }
+        },
+        "vat_amount": null,
+        "vat_status": "UNKNOWN",
+        "included_records": [
+          "60000000-0000-4000-8000-000000000003",
+          "60000000-0000-4000-8000-000000000004"
+        ],
+        "excluded_records": [],
+        "calculation_rules_version": "1.0"
+      }
+    },
+    {
+      "name": "cancelled_order_excluded",
+      "description": "ERP ORDER có status CANCELLED bị loại.",
+      "input_records": [
+        {
+          "id": "60000000-0000-4000-8000-000000000005",
+          "account_id": "20000000-0000-4000-8000-000000000001",
+          "source_system": "ERP",
+          "source_record_id": "ERP-ORDER-003",
+          "record_type": "ORDER",
+          "status": "CANCELLED",
+          "currency": "VND",
+          "total_amount": "250.00",
+          "record_date": "2026-12-01"
+        }
+      ],
+      "expected": {
+        "totals": {
+          "VND": {
+            "quotation_total": "0",
+            "order_total": "0"
+          },
+          "USD": {
+            "quotation_total": "0.00",
+            "order_total": "0.00"
+          }
+        },
+        "vat_amount": null,
+        "vat_status": "UNKNOWN",
+        "included_records": [],
+        "excluded_records": [
+          {
+            "id": "60000000-0000-4000-8000-000000000005",
+            "reason": "STATUS_NOT_ALLOWED"
+          }
+        ],
+        "calculation_rules_version": "1.0"
+      }
+    },
+    {
+      "name": "pending_quotation_excluded",
+      "description": "SAP ERP QUOTATION PENDING bị loại dù cặp nguồn và loại đã biết.",
+      "input_records": [
+        {
+          "id": "60000000-0000-4000-8000-000000000006",
+          "account_id": "20000000-0000-4000-8000-000000000001",
+          "source_system": "SAP ERP",
+          "source_record_id": "SAP-QUOTE-001",
+          "record_type": "QUOTATION",
+          "status": "PENDING",
+          "currency": "USD",
+          "total_amount": "75.00",
+          "record_date": "2026-12-01"
+        }
+      ],
+      "expected": {
+        "totals": {
+          "VND": {
+            "quotation_total": "0",
+            "order_total": "0"
+          },
+          "USD": {
+            "quotation_total": "0.00",
+            "order_total": "0.00"
+          }
+        },
+        "vat_amount": null,
+        "vat_status": "UNKNOWN",
+        "included_records": [],
+        "excluded_records": [
+          {
+            "id": "60000000-0000-4000-8000-000000000006",
+            "reason": "STATUS_NOT_ALLOWED"
+          }
+        ],
+        "calculation_rules_version": "1.0"
+      }
+    },
+    {
+      "name": "unknown_source_excluded",
+      "description": "Cặp source_system và record_type chưa được khai báo bị loại.",
+      "input_records": [
+        {
+          "id": "60000000-0000-4000-8000-000000000007",
+          "account_id": "20000000-0000-4000-8000-000000000001",
+          "source_system": "UNMAPPED ERP",
+          "source_record_id": "OTHER-ORDER-001",
+          "record_type": "ORDER",
+          "status": "COMPLETED",
+          "currency": "VND",
+          "total_amount": "90.00",
+          "record_date": "2026-12-01"
+        }
+      ],
+      "expected": {
+        "totals": {
+          "VND": {
+            "quotation_total": "0",
+            "order_total": "0"
+          },
+          "USD": {
+            "quotation_total": "0.00",
+            "order_total": "0.00"
+          }
+        },
+        "vat_amount": null,
+        "vat_status": "UNKNOWN",
+        "included_records": [],
+        "excluded_records": [
+          {
+            "id": "60000000-0000-4000-8000-000000000007",
+            "reason": "UNKNOWN_SOURCE"
+          }
+        ],
+        "calculation_rules_version": "1.0"
+      }
+    },
+    {
+      "name": "vat_unknown",
+      "description": "Không có trường VAT trong CommercialRecord nên không tính/suy ngược VAT.",
+      "input_records": [
+        {
+          "id": "60000000-0000-4000-8000-000000000008",
+          "account_id": "20000000-0000-4000-8000-000000000001",
+          "source_system": "SAP ERP",
+          "source_record_id": "SAP-ORDER-003",
+          "record_type": "ORDER",
+          "status": "CONFIRMED",
+          "currency": "VND",
+          "total_amount": "115.00",
+          "record_date": "2026-12-01"
+        }
+      ],
+      "expected": {
+        "totals": {
+          "VND": {
+            "quotation_total": "0",
+            "order_total": "115"
+          },
+          "USD": {
+            "quotation_total": "0.00",
+            "order_total": "0.00"
+          }
+        },
+        "vat_amount": null,
+        "vat_status": "UNKNOWN",
+        "included_records": ["60000000-0000-4000-8000-000000000008"],
+        "excluded_records": [],
+        "calculation_rules_version": "1.0"
+      }
+    },
+    {
+      "name": "vnd_half_up",
+      "description": "ROUND_HALF_UP cho VND: 100.50 làm tròn thành 101.",
+      "input_records": [
+        {
+          "id": "60000000-0000-4000-8000-000000000009",
+          "account_id": "20000000-0000-4000-8000-000000000001",
+          "source_system": "ERP",
+          "source_record_id": "ERP-ORDER-004",
+          "record_type": "ORDER",
+          "status": "COMPLETED",
+          "currency": "VND",
+          "total_amount": "100.50",
+          "record_date": "2026-12-01"
+        }
+      ],
+      "expected": {
+        "totals": {
+          "VND": {
+            "quotation_total": "0",
+            "order_total": "101"
+          },
+          "USD": {
+            "quotation_total": "0.00",
+            "order_total": "0.00"
+          }
+        },
+        "vat_amount": null,
+        "vat_status": "UNKNOWN",
+        "included_records": ["60000000-0000-4000-8000-000000000009"],
+        "excluded_records": [],
+        "calculation_rules_version": "1.0"
+      }
+    },
+    {
+      "name": "usd_half_up",
+      "description": "ROUND_HALF_UP cho USD: 10.125 làm tròn thành 10.13.",
+      "input_records": [
+        {
+          "id": "60000000-0000-4000-8000-000000000010",
+          "account_id": "20000000-0000-4000-8000-000000000001",
+          "source_system": "SAP ERP",
+          "source_record_id": "SAP-ORDER-004",
+          "record_type": "ORDER",
+          "status": "CONFIRMED",
+          "currency": "USD",
+          "total_amount": "10.125",
+          "record_date": "2026-12-01"
+        }
+      ],
+      "expected": {
+        "totals": {
+          "VND": {
+            "quotation_total": "0",
+            "order_total": "0"
+          },
+          "USD": {
+            "quotation_total": "0.00",
+            "order_total": "10.13"
+          }
+        },
+        "vat_amount": null,
+        "vat_status": "UNKNOWN",
+        "included_records": ["60000000-0000-4000-8000-000000000010"],
+        "excluded_records": [],
+        "calculation_rules_version": "1.0"
+      }
+    },
+    {
+      "name": "vnd_sum_then_round",
+      "description": "Cộng hai số VND trước khi làm tròn: 100.50 + 100.50 = 201.",
+      "input_records": [
+        {
+          "id": "60000000-0000-4000-8000-000000000011",
+          "account_id": "20000000-0000-4000-8000-000000000001",
+          "source_system": "ERP",
+          "source_record_id": "ERP-ORDER-005",
+          "record_type": "ORDER",
+          "status": "COMPLETED",
+          "currency": "VND",
+          "total_amount": "100.50",
+          "record_date": "2026-12-01"
+        },
+        {
+          "id": "60000000-0000-4000-8000-000000000012",
+          "account_id": "20000000-0000-4000-8000-000000000001",
+          "source_system": "ERP",
+          "source_record_id": "ERP-ORDER-006",
+          "record_type": "ORDER",
+          "status": "COMPLETED",
+          "currency": "VND",
+          "total_amount": "100.50",
+          "record_date": "2026-12-01"
+        }
+      ],
+      "expected": {
+        "totals": {
+          "VND": {
+            "quotation_total": "0",
+            "order_total": "201"
+          },
+          "USD": {
+            "quotation_total": "0.00",
+            "order_total": "0.00"
+          }
+        },
+        "vat_amount": null,
+        "vat_status": "UNKNOWN",
+        "included_records": [
+          "60000000-0000-4000-8000-000000000011",
+          "60000000-0000-4000-8000-000000000012"
+        ],
+        "excluded_records": [],
+        "calculation_rules_version": "1.0"
+      }
+    },
+    {
+      "name": "empty_records",
+      "description": "Danh sách rỗng trả tổng 0 theo cả hai currency và không có VAT.",
+      "input_records": [],
+      "expected": {
+        "totals": {
+          "VND": {
+            "quotation_total": "0",
+            "order_total": "0"
+          },
+          "USD": {
+            "quotation_total": "0.00",
+            "order_total": "0.00"
+          }
+        },
+        "vat_amount": null,
+        "vat_status": "UNKNOWN",
+        "included_records": [],
+        "excluded_records": [],
+        "calculation_rules_version": "1.0"
+      }
+    },
+    {
+      "name": "sap_quotation_approved_proposed",
+      "description": "SAP ERP QUOTATION APPROVED; expected inclusion depends on the proposed, unapproved allowlist row.",
+      "input_records": [
+        {
+          "id": "60000000-0000-4000-8000-000000000013",
+          "account_id": "20000000-0000-4000-8000-000000000001",
+          "source_system": "SAP ERP",
+          "source_record_id": "SAP-QUOTE-002",
+          "record_type": "QUOTATION",
+          "status": "APPROVED",
+          "currency": "USD",
+          "total_amount": "500.00",
+          "record_date": "2026-12-01"
+        }
+      ],
+      "expected": {
+        "totals": {
+          "VND": {
+            "quotation_total": "0",
+            "order_total": "0"
+          },
+          "USD": {
+            "quotation_total": "500.00",
+            "order_total": "0.00"
+          }
+        },
+        "vat_amount": null,
+        "vat_status": "UNKNOWN",
+        "included_records": ["60000000-0000-4000-8000-000000000013"],
+        "excluded_records": [],
+        "calculation_rules_version": "1.0"
+      }
+    }
+  ]
+}
