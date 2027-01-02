@@ -12,6 +12,7 @@ from sqlalchemy import (
     Date,
     DateTime,
     ForeignKey,
+    ForeignKeyConstraint,
     Integer,
     Numeric,
     String,
@@ -210,6 +211,7 @@ class FactExtractionRun(Base):
 
     __tablename__ = "fact_extraction_runs"
     __table_args__ = (
+        UniqueConstraint("id", "account_id", name="uq_fact_extraction_run_id_account"),
         CheckConstraint(
             "status IN ('QUEUED', 'RUNNING', 'COMPLETED', 'PARTIAL_FAILED', 'FAILED')",
             name="ck_fact_extraction_run_status",
@@ -261,6 +263,12 @@ class FactExtractionRun(Base):
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
+    facts: Mapped[list["ExtractedFact"]] = relationship(
+        back_populates="run",
+        foreign_keys="[ExtractedFact.run_id, ExtractedFact.account_id]",
+        passive_deletes="all",
+    )
+
 
 class ExtractedFact(Base):
     """A proposed structured fact with immutable source lineage and review state."""
@@ -268,6 +276,12 @@ class ExtractedFact(Base):
     __tablename__ = "extracted_facts"
     __table_args__ = (
         UniqueConstraint("run_id", "pdf_text_id", "fact_index", name="uq_extracted_fact_run_page_index"),
+        ForeignKeyConstraint(
+            ["run_id", "account_id"],
+            ["fact_extraction_runs.id", "fact_extraction_runs.account_id"],
+            name="fk_extracted_fact_run_account",
+            ondelete="CASCADE",
+        ),
         CheckConstraint(
             "section_key IN ('account_and_site', 'contacts_and_roles', 'recent_interactions', 'commercial_facts', 'service_issues')",
             name="ck_extracted_fact_section_key",
@@ -293,9 +307,7 @@ class ExtractedFact(Base):
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    run_id: Mapped[uuid.UUID] = mapped_column(
-        Uuid(as_uuid=True), ForeignKey("fact_extraction_runs.id", ondelete="CASCADE"), nullable=False
-    )
+    run_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
     account_id: Mapped[uuid.UUID] = mapped_column(
         Uuid(as_uuid=True), ForeignKey("accounts.id", ondelete="RESTRICT"), nullable=False
     )
@@ -313,6 +325,7 @@ class ExtractedFact(Base):
     section_key: Mapped[str] = mapped_column(String(50), nullable=False)
     fact_type: Mapped[str] = mapped_column(String(50), nullable=False)
     value: Mapped[dict] = mapped_column(JSONB, nullable=False)
+    normalized_value: Mapped[dict | None] = mapped_column(JSONB)
     reviewed_value: Mapped[dict | None] = mapped_column(JSONB)
     evidence_quote: Mapped[str] = mapped_column(Text, nullable=False)
     confidence: Mapped[Decimal] = mapped_column(Numeric(4, 3), nullable=False)
@@ -324,6 +337,16 @@ class ExtractedFact(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_now, onupdate=_now, nullable=False
+    )
+
+    run: Mapped["FactExtractionRun"] = relationship(
+        back_populates="facts",
+        foreign_keys=[run_id, account_id],
+    )
+    review_events: Mapped[list["FactReviewEvent"]] = relationship(
+        back_populates="fact",
+        foreign_keys="FactReviewEvent.fact_id",
+        passive_deletes="all",
     )
 
 
@@ -345,7 +368,7 @@ class FactReviewEvent(Base):
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
     fact_id: Mapped[uuid.UUID] = mapped_column(
-        Uuid(as_uuid=True), ForeignKey("extracted_facts.id", ondelete="CASCADE"), nullable=False
+        Uuid(as_uuid=True), ForeignKey("extracted_facts.id", ondelete="RESTRICT"), nullable=False
     )
     actor_user_id: Mapped[uuid.UUID | None] = mapped_column(
         Uuid(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL")
@@ -355,6 +378,11 @@ class FactReviewEvent(Base):
     new_value: Mapped[dict | None] = mapped_column(JSONB)
     reason: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_now, nullable=False)
+
+    fact: Mapped["ExtractedFact"] = relationship(
+        back_populates="review_events",
+        foreign_keys=[fact_id],
+    )
 
 
 class CommercialRecord(Base):
