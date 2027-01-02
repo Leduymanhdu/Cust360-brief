@@ -88,6 +88,47 @@ metadata của toàn bộ bảng nghiệp vụ được đồng bộ; metadata O
 báo một phần schema. Với DB legacy, dùng wrapper `python -m app.migrate`; không
 chạy `alembic stamp head` thủ công.
 
+### Migration 0007 và kiểm thử fact extraction
+
+Migration 0007 thêm `normalized_value`, khóa ngoại ghép để `account_id` của
+fact phải khớp run, cùng trigger giữ nguyên `value`/`evidence_quote` và lịch sử
+review chỉ-ghi-thêm. Chỉ chạy ví dụ dưới đây với PostgreSQL local dành riêng
+cho kiểm thử; không đặt URL của database dùng chung hoặc Supabase.
+
+Tạo PostgreSQL disposable riêng (Docker cần đang chạy):
+
+```powershell
+docker run --detach --name customer360-fact-schema-test `
+  --env POSTGRES_DB=customer360_fact_test `
+  --env POSTGRES_USER=c360_test `
+  --env POSTGRES_PASSWORD=fact-test-local-only `
+  --publish 55432:5432 postgres:16-alpine
+```
+
+Từ thư mục `customer360-backend`, áp dụng và kiểm tra migration; lệnh rollback
+đưa schema về 0006, lệnh upgrade tiếp theo áp dụng lại 0007:
+
+```powershell
+$env:DATABASE_URL = "postgresql+psycopg://c360_test:fact-test-local-only@localhost:55432/customer360_fact_test"
+python -m alembic upgrade head
+python -m alembic current
+python -m alembic downgrade 0006
+python -m alembic upgrade head
+python -m alembic current
+```
+
+Test tích hợp yêu cầu URL trên cùng database local riêng và cờ xác nhận reset;
+test sẽ xóa schema `public` của database riêng, upgrade từ đầu, thử các giới
+hạn dữ liệu, sau đó downgrade về 0006 và upgrade lại 0007. Không chạy với dữ
+liệu cần giữ lại.
+
+```powershell
+$env:FACT_SCHEMA_TEST_DATABASE_URL = $env:DATABASE_URL
+$env:FACT_SCHEMA_TEST_ALLOW_RESET = "YES"
+python -m pytest tests/test_fact_schema.py -q
+docker stop customer360-fact-schema-test
+```
+
 ## Authentication và phân quyền
 
 - Đăng nhập truy vấn user trong PostgreSQL, kiểm tra hash bcrypt hoặc Argon2 và
