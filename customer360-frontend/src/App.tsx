@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, NavLink, Navigate, Route, Routes, useNavigate } from 'react-router-dom';
 import { AccessManagementPage } from './pages/admin/AccessManagementPage';
 import { AuditLogPage } from './pages/admin/AuditLogPage';
 import { CrosswalkReviewPage } from './pages/admin/CrosswalkReviewPage';
+import { FactReviewPage } from './pages/admin/FactReviewPage';
 import { ImportPage } from './pages/admin/ImportPage';
 import AccountSearchPage from './pages/AccountSearchPage';
 import BriefingPage from './pages/BriefingPage';
@@ -11,6 +12,8 @@ import { LoginPage } from './pages/LoginPage';
 import { NotFoundPage } from './pages/NotFoundPage';
 import { RegisterPage } from './pages/RegisterPage';
 import { apiClient, sessionKeys } from './services/apiClient';
+import { useI18n } from './i18n';
+import { useTheme, type ThemePreference } from './theme';
 import type { ApiAccount, ApiUser } from './types/api';
 
 function readStoredUser(): ApiUser | null {
@@ -68,8 +71,102 @@ const CrosswalkIcon = () => (
   </svg>
 );
 
+const FactsIcon = () => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+    <line x1="8" y1="6" x2="21" y2="6" strokeLinecap="round" />
+    <line x1="8" y1="12" x2="21" y2="12" strokeLinecap="round" />
+    <line x1="8" y1="18" x2="21" y2="18" strokeLinecap="round" />
+    <line x1="3" y1="6" x2="3.01" y2="6" strokeLinecap="round" />
+    <line x1="3" y1="12" x2="3.01" y2="12" strokeLinecap="round" />
+    <line x1="3" y1="18" x2="3.01" y2="18" strokeLinecap="round" />
+  </svg>
+);
+
+const SunIcon = () => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+    <circle cx="12" cy="12" r="4" />
+    <path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4m11.4-11.4 1.4-1.4" strokeLinecap="round" />
+  </svg>
+);
+
+const MoonIcon = () => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+    <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" strokeLinecap="round" strokeLinejoin="round" />
+  </svg>
+);
+
+const SystemIcon = () => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+    <rect x="2" y="4" width="20" height="13" rx="2" strokeLinejoin="round" />
+    <path d="M8 21h8m-4-4v4" strokeLinecap="round" />
+  </svg>
+);
+
+const ThemeIcon: Record<ThemePreference, ReactNode> = {
+  light: <SunIcon />,
+  dark: <MoonIcon />,
+  system: <SystemIcon />,
+};
+
+function AppearanceControls() {
+  const { t, locale, setLocale } = useI18n();
+  const { theme, setTheme } = useTheme();
+
+  const themeOptions: { value: ThemePreference; label: string }[] = [
+    { value: 'light', label: t('controls.themeLight') },
+    { value: 'dark', label: t('controls.themeDark') },
+    { value: 'system', label: t('controls.themeSystem') },
+  ];
+
+  const localeOptions: { value: typeof locale; label: string }[] = [
+    { value: 'vi', label: t('controls.vietnamese') },
+    { value: 'en', label: t('controls.english') },
+  ];
+
+  return (
+    <div className="appearance-controls">
+      <div className="control-field">
+        <span className="control-label">{t('controls.theme')}</span>
+        <div className="segmented" role="group" aria-label={t('controls.theme')}>
+          {themeOptions.map((option) => (
+            <button
+              key={option.value}
+              type="button"
+              className={theme === option.value ? 'segment segment-active' : 'segment'}
+              aria-pressed={theme === option.value}
+              title={option.label}
+              onClick={() => setTheme(option.value)}
+            >
+              {ThemeIcon[option.value]}
+              <span className="visually-hidden">{option.label}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="control-field">
+        <span className="control-label">{t('controls.language')}</span>
+        <div className="segmented" role="group" aria-label={t('controls.language')}>
+          {localeOptions.map((option) => (
+            <button
+              key={option.value}
+              type="button"
+              className={locale === option.value ? 'segment segment-active' : 'segment'}
+              aria-pressed={locale === option.value}
+              onClick={() => setLocale(option.value)}
+            >
+              <span className="segment-text">{option.label}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function App() {
   const navigate = useNavigate();
+  const { t } = useI18n();
   const [user, setUser] = useState<ApiUser | null>(() => readStoredUser());
   const [token, setToken] = useState(() => sessionStorage.getItem(sessionKeys.token) ?? '');
   const [selectedAccount, setSelectedAccount] = useState<ApiAccount | null>(null);
@@ -116,13 +213,13 @@ export default function App() {
       } catch (reason) {
         setAccounts([]);
         setRequiresManualSelection(false);
-        setSearchError(reason instanceof Error ? reason.message : 'Không thể tìm tài khoản.');
+        setSearchError(reason instanceof Error ? reason.message : t('app.searchError'));
       } finally {
         setSearching(false);
         setHasSearched(true);
       }
     },
-    [token],
+    [token, t],
   );
 
   useEffect(() => {
@@ -180,7 +277,7 @@ export default function App() {
   return (
     <div className="app-shell">
       <a className="skip-link" href="#app-main-content">
-        Chuyển tới nội dung chính
+        {t('app.skipToContent')}
       </a>
 
       <aside className="app-sidebar">
@@ -191,52 +288,65 @@ export default function App() {
         >
           <span className="brand-mark">360</span>
           <span>
-            <strong>Customer 360</strong>
-            <small>Briefing Assistant</small>
+            <strong>{t('app.brandName')}</strong>
+            <small>{t('app.brandSubtitle')}</small>
           </span>
         </Link>
 
-        <nav className="app-nav" aria-label="Điều hướng chính">
-          <p className="nav-group-label">Tra cứu</p>
+        <nav className="app-nav" aria-label={t('app.mainNav')}>
+          <p className="nav-group-label">{t('nav.groupSearch')}</p>
           <NavLink
             to="/accounts"
             className={({ isActive }) => (isActive ? 'nav-active' : '')}
             onClick={() => setSelectedAccount(null)}
           >
             <SearchIcon />
-            <span>Tài khoản</span>
+            <span>{t('nav.accounts')}</span>
           </NavLink>
 
           {currentUser.role === 'ADMIN' ? (
             <>
-              <p className="nav-group-label">Quản trị & Dữ liệu</p>
+              <p className="nav-group-label">{t('nav.groupAdmin')}</p>
               <NavLink
                 to="/admin/imports"
                 className={({ isActive }) => (isActive ? 'nav-active' : '')}
               >
                 <UploadIcon />
-                <span>Nhập dữ liệu</span>
+                <span>{t('nav.imports')}</span>
               </NavLink>
               <NavLink
                 to="/admin/access"
                 className={({ isActive }) => (isActive ? 'nav-active' : '')}
               >
                 <ShieldIcon />
-                <span>Thu hồi quyền</span>
+                <span>{t('nav.access')}</span>
               </NavLink>
               <NavLink
                 to="/admin/audit"
                 className={({ isActive }) => (isActive ? 'nav-active' : '')}
               >
                 <LogIcon />
-                <span>Audit Log</span>
+                <span>{t('nav.audit')}</span>
               </NavLink>
+            </>
+          ) : null}
+
+          {currentUser.role === 'ADMIN' || currentUser.role === 'REVIEWER' ? (
+            <>
+              <p className="nav-group-label">{t('nav.groupSteward')}</p>
               <NavLink
                 to="/steward/crosswalk"
                 className={({ isActive }) => (isActive ? 'nav-active' : '')}
               >
                 <CrosswalkIcon />
-                <span>Crosswalk</span>
+                <span>{t('nav.crosswalk')}</span>
+              </NavLink>
+              <NavLink
+                to="/steward/facts"
+                className={({ isActive }) => (isActive ? 'nav-active' : '')}
+              >
+                <FactsIcon />
+                <span>{t('nav.facts')}</span>
               </NavLink>
             </>
           ) : null}
@@ -253,8 +363,9 @@ export default function App() {
             </span>
           </div>
           <button className="logout-btn" type="button" onClick={logout}>
-            Đăng xuất
+            {t('nav.logout')}
           </button>
+          <AppearanceControls />
         </div>
       </aside>
 
@@ -324,14 +435,26 @@ export default function App() {
             />
             <Route
               path="/steward/crosswalk"
-              element={<CrosswalkReviewPage userRole={currentUser.role} />}
+              element={
+                <CrosswalkReviewPage
+                  token={token}
+                  userId={currentUser.id}
+                  userRole={currentUser.role}
+                />
+              }
+            />
+            <Route
+              path="/steward/facts"
+              element={
+                <FactReviewPage token={token} userRole={currentUser.role} />
+              }
             />
             <Route path="*" element={<NotFoundPage isAuthenticated />} />
           </Routes>
         </div>
 
         <footer className="app-footer">
-          Customer 360 · Dữ liệu hiển thị theo quyền truy cập tài khoản.
+          {t('app.footer')}
         </footer>
       </div>
     </div>

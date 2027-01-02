@@ -1,0 +1,231 @@
+import type { LocaleBundle } from '../types';
+
+// Từ điển cho nhóm trang xác thực: Đăng nhập, Đăng ký, Không tìm thấy, Tra cứu tài khoản.
+export const authBundle: LocaleBundle = {
+  vi: {
+    // Thương hiệu dùng chung cho các trang xác thực
+    'auth.brand.name': 'Customer 360',
+    'auth.brand.tagline': 'Account briefing',
+    'auth.eyebrow': 'CUSTOMER 360',
+
+    // Trang đăng nhập
+    'auth.login.title': 'Đăng nhập',
+    'auth.login.subtitle': 'Đăng nhập bằng email công ty để tra cứu hồ sơ khách hàng.',
+    'auth.login.sessionExpiredTitle': 'Phiên đăng nhập đã hết hạn',
+    'auth.login.sessionExpiredBody': 'Vui lòng đăng nhập lại để tiếp tục.',
+    'auth.login.emailLabel': 'Email',
+    'auth.login.emailPlaceholder': 'name@company.com',
+    'auth.login.passwordLabel': 'Mật khẩu',
+    'auth.login.passwordPlaceholder': 'Nhập mật khẩu',
+    'auth.login.submit': 'Đăng nhập',
+    'auth.login.noAccount': 'Chưa có tài khoản?',
+    'auth.login.registerLink': 'Đăng ký',
+    'auth.login.hint': 'Liên hệ quản trị viên nếu bạn quên mật khẩu hoặc tài khoản bị khóa.',
+    'auth.login.errorInvalidCredentials': 'Email hoặc mật khẩu không chính xác.',
+    'auth.login.errorUnknown': 'Đăng nhập thất bại. Vui lòng thử lại.',
+
+    // Lỗi dùng chung cho đăng nhập/đăng ký
+    'auth.error.network':
+      'Không thể kết nối đến máy chủ. Vui lòng kiểm tra kết nối mạng và thử lại.',
+
+    // Trang đăng ký
+    'auth.register.title': 'Đăng ký',
+    'auth.register.subtitle':
+      'Tạo tài khoản mới để bắt đầu. Vai trò và quyền truy cập Account sẽ do Quản trị viên cấp.',
+    'auth.register.fullNameLabel': 'Họ và tên',
+    'auth.register.fullNamePlaceholder': 'Nguyễn Văn A',
+    'auth.register.emailLabel': 'Email',
+    'auth.register.emailPlaceholder': 'name@company.com',
+    'auth.register.passwordLabel': 'Mật khẩu',
+    'auth.register.passwordPlaceholder': 'Tối thiểu 8 ký tự (chữ và số)',
+    'auth.register.passwordRulesLabel': 'Quy tắc mật khẩu',
+    'auth.register.ruleLength': 'Từ 8 đến 128 ký tự',
+    'auth.register.ruleLetterDigit': 'Bao gồm ít nhất 1 chữ cái và 1 chữ số',
+    'auth.register.confirmPasswordLabel': 'Xác nhận mật khẩu',
+    'auth.register.confirmPasswordPlaceholder': 'Nhập lại mật khẩu',
+    'auth.register.notice':
+      'Bạn không thể tự chọn vai trò (role) hoặc Account khi đăng ký. Sau khi tạo tài khoản, Quản trị viên (Admin) sẽ cấp quyền truy cập Account phù hợp.',
+    'auth.register.submit': 'Tạo tài khoản',
+    'auth.register.haveAccount': 'Đã có tài khoản?',
+    'auth.register.backToLogin': 'Quay về đăng nhập',
+    'auth.register.errorNameRequired': 'Vui lòng nhập họ và tên.',
+    'auth.register.errorNameTooLong': 'Họ và tên không được vượt quá 255 ký tự.',
+    'auth.register.errorEmailRequired': 'Vui lòng nhập email.',
+    'auth.register.errorEmailInvalid': 'Địa chỉ email không đúng định dạng.',
+    'auth.register.errorPasswordRequired': 'Vui lòng nhập mật khẩu.',
+    'auth.register.errorPasswordMin': 'Mật khẩu phải có ít nhất 8 ký tự.',
+    'auth.register.errorPasswordMax': 'Mật khẩu không được vượt quá 128 ký tự.',
+    'auth.register.errorPasswordStrength': 'Mật khẩu phải bao gồm cả chữ cái và chữ số.',
+    'auth.register.errorConfirmRequired': 'Vui lòng xác nhận mật khẩu.',
+    'auth.register.errorConfirmMismatch': 'Mật khẩu xác nhận không khớp.',
+    'auth.register.errorEmailExists':
+      'Email này đã được đăng ký. Vui lòng sử dụng email khác hoặc quay về đăng nhập.',
+    'auth.register.errorInvalid': 'Thông tin đăng ký chưa hợp lệ. Vui lòng kiểm tra lại.',
+    'auth.register.errorFailed': 'Đăng ký thất bại. Vui lòng thử lại.',
+    'auth.register.successEyebrow': 'ĐĂNG KÝ THÀNH CÔNG',
+    'auth.register.successTitle': 'Tài khoản đã được tạo',
+    'auth.register.successAlertTitle': 'Chờ Admin cấp Account access',
+    'auth.register.successAlertBody':
+      'Tài khoản của bạn đã được tạo thành công. Vui lòng chờ Quản trị viên (Admin) cấp quyền truy cập Account trước khi tra cứu hồ sơ khách hàng.',
+    'auth.register.onboardingPending': 'Chờ cấp quyền Account access',
+    'auth.register.roleLabel': 'Vai trò mặc định từ hệ thống',
+    'auth.register.onboardingStatusLabel': 'Trạng thái onboarding',
+    'auth.register.accountAccessLabel': 'Quyền truy cập Account',
+    'auth.register.accountAccessGranted': 'Đã được cấp bởi hệ thống',
+    'auth.register.accountAccessPending': 'Chưa được cấp — cần Admin phê duyệt',
+
+    // Trang không tìm thấy
+    'auth.notFound.badge': 'LỖI 404',
+    'auth.notFound.title': 'Không tìm thấy trang',
+    'auth.notFound.message': 'Đường dẫn bạn truy cập không tồn tại hoặc đã thay đổi.',
+    'auth.notFound.backToAccounts': 'Quay về Tra cứu tài khoản',
+    'auth.notFound.backToLogin': 'Quay về Đăng nhập',
+
+    // Trang tra cứu tài khoản
+    'auth.search.eyebrow': 'TRA CỨU KHÁCH HÀNG',
+    'auth.search.title': 'Tìm kiếm tài khoản',
+    'auth.search.subtitle':
+      'Tìm theo tên pháp lý hoặc mã số thuế. Chỉ các tài khoản trong phạm vi được cấp quyền mới hiển thị.',
+    'auth.search.inputAriaLabel': 'Tên khách hàng hoặc mã số thuế',
+    'auth.search.placeholder': 'Nhập tên pháp lý hoặc mã số thuế…',
+    'auth.search.submit': 'Tìm kiếm',
+    'auth.search.kpiAriaLabel': 'Tóm tắt kết quả tìm kiếm',
+    'auth.search.kpiInScope': 'Trong phạm vi',
+    'auth.search.activeLabel': 'Đang hoạt động',
+    'auth.search.kpiMode': 'Chế độ chọn',
+    'auth.search.modeManual': 'Thủ công',
+    'auth.search.modeSingle': 'Khớp đơn',
+    'auth.search.multipleTitle': 'Nhiều tài khoản phù hợp',
+    'auth.search.multipleBody':
+      'Vui lòng chọn đúng tài khoản trong danh sách bên dưới. Hệ thống không tự mở kết quả đầu tiên.',
+    'auth.search.errorTitle': 'Không thể tìm kiếm',
+    'auth.search.retry': 'Thử lại',
+    'auth.search.searching': 'Đang tìm kiếm tài khoản…',
+    'auth.search.resultsCount': '{count} kết quả',
+    'auth.search.matchExact': 'Khớp chính xác',
+    'auth.search.matchAmbiguous': 'Cần xác nhận',
+    'auth.search.statusInactive': 'Tạm ngưng',
+    'auth.search.taxCode': 'Mã số thuế',
+    'auth.search.industry': 'Ngành',
+    'auth.search.website': 'Trang web',
+    'auth.search.noData': 'Chưa có dữ liệu',
+    'auth.search.sites': 'Địa điểm',
+    'auth.search.openBriefing': 'Mở briefing',
+    'auth.search.viewEvidence': 'Xem Evidence',
+    'auth.search.empty':
+      'Không tìm thấy tài khoản nào trong phạm vi được cấp quyền. Hãy thử một từ khoá khác.',
+  },
+  en: {
+    // Shared brand for auth pages
+    'auth.brand.name': 'Customer 360',
+    'auth.brand.tagline': 'Account briefing',
+    'auth.eyebrow': 'CUSTOMER 360',
+
+    // Login page
+    'auth.login.title': 'Sign in',
+    'auth.login.subtitle': 'Sign in with your company email to look up customer profiles.',
+    'auth.login.sessionExpiredTitle': 'Your session has expired',
+    'auth.login.sessionExpiredBody': 'Please sign in again to continue.',
+    'auth.login.emailLabel': 'Email',
+    'auth.login.emailPlaceholder': 'name@company.com',
+    'auth.login.passwordLabel': 'Password',
+    'auth.login.passwordPlaceholder': 'Enter your password',
+    'auth.login.submit': 'Sign in',
+    'auth.login.noAccount': 'Don\u2019t have an account?',
+    'auth.login.registerLink': 'Sign up',
+    'auth.login.hint': 'Contact an administrator if you forgot your password or your account is locked.',
+    'auth.login.errorInvalidCredentials': 'Incorrect email or password.',
+    'auth.login.errorUnknown': 'Sign-in failed. Please try again.',
+
+    // Shared errors for login/registration
+    'auth.error.network':
+      'Unable to connect to the server. Please check your network connection and try again.',
+
+    // Register page
+    'auth.register.title': 'Sign up',
+    'auth.register.subtitle':
+      'Create a new account to get started. Roles and Account access are granted by an administrator.',
+    'auth.register.fullNameLabel': 'Full name',
+    'auth.register.fullNamePlaceholder': 'John Doe',
+    'auth.register.emailLabel': 'Email',
+    'auth.register.emailPlaceholder': 'name@company.com',
+    'auth.register.passwordLabel': 'Password',
+    'auth.register.passwordPlaceholder': 'At least 8 characters (letters and digits)',
+    'auth.register.passwordRulesLabel': 'Password rules',
+    'auth.register.ruleLength': 'Between 8 and 128 characters',
+    'auth.register.ruleLetterDigit': 'Includes at least 1 letter and 1 digit',
+    'auth.register.confirmPasswordLabel': 'Confirm password',
+    'auth.register.confirmPasswordPlaceholder': 'Re-enter the password',
+    'auth.register.notice':
+      'You cannot choose your own role or Account when signing up. After the account is created, an administrator (Admin) will grant the appropriate Account access.',
+    'auth.register.submit': 'Create account',
+    'auth.register.haveAccount': 'Already have an account?',
+    'auth.register.backToLogin': 'Back to sign in',
+    'auth.register.errorNameRequired': 'Please enter your full name.',
+    'auth.register.errorNameTooLong': 'Full name must not exceed 255 characters.',
+    'auth.register.errorEmailRequired': 'Please enter your email.',
+    'auth.register.errorEmailInvalid': 'The email address is not valid.',
+    'auth.register.errorPasswordRequired': 'Please enter a password.',
+    'auth.register.errorPasswordMin': 'The password must be at least 8 characters.',
+    'auth.register.errorPasswordMax': 'The password must not exceed 128 characters.',
+    'auth.register.errorPasswordStrength': 'The password must include both letters and digits.',
+    'auth.register.errorConfirmRequired': 'Please confirm your password.',
+    'auth.register.errorConfirmMismatch': 'The confirmation password does not match.',
+    'auth.register.errorEmailExists':
+      'This email is already registered. Please use another email or go back to sign in.',
+    'auth.register.errorInvalid': 'The registration information is not valid. Please check again.',
+    'auth.register.errorFailed': 'Registration failed. Please try again.',
+    'auth.register.successEyebrow': 'REGISTRATION SUCCESSFUL',
+    'auth.register.successTitle': 'Account created',
+    'auth.register.successAlertTitle': 'Waiting for Admin to grant Account access',
+    'auth.register.successAlertBody':
+      'Your account has been created successfully. Please wait for an administrator (Admin) to grant Account access before looking up customer profiles.',
+    'auth.register.onboardingPending': 'Waiting for Account access',
+    'auth.register.roleLabel': 'Default system role',
+    'auth.register.onboardingStatusLabel': 'Onboarding status',
+    'auth.register.accountAccessLabel': 'Account access',
+    'auth.register.accountAccessGranted': 'Granted by the system',
+    'auth.register.accountAccessPending': 'Not granted yet \u2014 requires Admin approval',
+
+    // Not found page
+    'auth.notFound.badge': 'ERROR 404',
+    'auth.notFound.title': 'Page not found',
+    'auth.notFound.message': 'The path you accessed does not exist or has changed.',
+    'auth.notFound.backToAccounts': 'Back to Account search',
+    'auth.notFound.backToLogin': 'Back to Sign in',
+
+    // Account search page
+    'auth.search.eyebrow': 'CUSTOMER LOOKUP',
+    'auth.search.title': 'Search accounts',
+    'auth.search.subtitle':
+      'Search by legal name or tax code. Only accounts within your granted scope are shown.',
+    'auth.search.inputAriaLabel': 'Customer name or tax code',
+    'auth.search.placeholder': 'Enter a legal name or tax code\u2026',
+    'auth.search.submit': 'Search',
+    'auth.search.kpiAriaLabel': 'Search result summary',
+    'auth.search.kpiInScope': 'In scope',
+    'auth.search.activeLabel': 'Active',
+    'auth.search.kpiMode': 'Selection mode',
+    'auth.search.modeManual': 'Manual',
+    'auth.search.modeSingle': 'Single match',
+    'auth.search.multipleTitle': 'Multiple matching accounts',
+    'auth.search.multipleBody':
+      'Please select the correct account from the list below. The system does not automatically open the first result.',
+    'auth.search.errorTitle': 'Unable to search',
+    'auth.search.retry': 'Try again',
+    'auth.search.searching': 'Searching accounts\u2026',
+    'auth.search.resultsCount': '{count} results',
+    'auth.search.matchExact': 'Exact match',
+    'auth.search.matchAmbiguous': 'Needs confirmation',
+    'auth.search.statusInactive': 'Suspended',
+    'auth.search.taxCode': 'Tax code',
+    'auth.search.industry': 'Industry',
+    'auth.search.website': 'Website',
+    'auth.search.noData': 'No data yet',
+    'auth.search.sites': 'Locations',
+    'auth.search.openBriefing': 'Open briefing',
+    'auth.search.viewEvidence': 'View Evidence',
+    'auth.search.empty':
+      'No accounts found within your granted scope. Try a different keyword.',
+  },
+};

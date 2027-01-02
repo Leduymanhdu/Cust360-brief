@@ -6,7 +6,12 @@ import { ImportPage } from './ImportPage';
 import { AccessManagementPage } from './AccessManagementPage';
 import { AuditLogPage } from './AuditLogPage';
 import { CrosswalkReviewPage } from './CrosswalkReviewPage';
+import { FactReviewPage } from './FactReviewPage';
 import { apiClient, ApiError } from '../../services/apiClient';
+import type {
+  FactReviewDetailResponse,
+  FactReviewListResponse,
+} from '../../types/api';
 
 describe('UX-07 through UX-11 flows', () => {
   beforeEach(() => {
@@ -157,62 +162,122 @@ describe('UX-07 through UX-11 flows', () => {
   });
 
   describe('UX-11 CrosswalkReviewPage', () => {
-    it('documents Crosswalk API dependency and no-auto-merge rule', () => {
-      render(<CrosswalkReviewPage userRole="ADMIN" />);
-      expect(screen.getByText(/chưa triển khai API Crosswalk Review/i)).toBeInTheDocument();
-      expect(screen.getByText(/tuyệt đối không tự động chọn hoặc tự gộp/i)).toBeInTheDocument();
+    it('loads the Crosswalk review list from the API', async () => {
+      vi.spyOn(apiClient, 'getCrosswalkMappings').mockResolvedValue([]);
+
+      render(<CrosswalkReviewPage token="tok" userId="admin-id" userRole="ADMIN" />);
+
+      await waitFor(() => {
+        expect(apiClient.getCrosswalkMappings).toHaveBeenCalledWith('tok');
+      });
+      expect(screen.getByText('Crosswalk mappings')).toBeInTheDocument();
+    });
+  });
+
+  describe('UX-11 FactReviewPage', () => {
+    const queueItem: FactReviewListResponse['items'][number] = {
+      id: 'fact-1',
+      account_id: 'acc-1',
+      account_name: 'ABC Vietnam Ltd',
+      source_pdf_upload_id: 'pdf-1',
+      source_pdf_name: 'ABC_overview.pdf',
+      pdf_text_id: 'pt-1',
+      page_number: 3,
+      section_key: 'account_and_site',
+      fact_type: 'account_profile',
+      value: { legal_name: 'ABC Vietnam Ltd' },
+      evidence_quote: 'ABC Vietnam Ltd',
+      confidence: 0.87,
+      review_status: 'PENDING',
+      created_at: '2026-01-01T00:00:00Z',
+    };
+
+    const listResponse: FactReviewListResponse = {
+      items: [queueItem],
+      total: 1,
+      filter_options: {
+        accounts: [{ value: 'acc-1', label: 'ABC Vietnam Ltd' }],
+        source_pdfs: [{ value: 'pdf-1', label: 'ABC_overview.pdf' }],
+      },
+    };
+
+    it('loads the PENDING queue, defaults the status filter, and shows an empty state', async () => {
+      const queueSpy = vi
+        .spyOn(apiClient, 'getFactReviewQueue')
+        .mockResolvedValue({ items: [], total: 0, filter_options: { accounts: [], source_pdfs: [] } });
+
+      render(<FactReviewPage token="tok" userRole="REVIEWER" />);
+
+      await waitFor(() => {
+        expect(queueSpy).toHaveBeenCalledWith(
+          'tok',
+          expect.objectContaining({ reviewStatus: 'PENDING' }),
+        );
+      });
+      expect(
+        screen.getByText('Không có sự kiện nào khớp bộ lọc hiện tại.'),
+      ).toBeInTheDocument();
     });
 
-    it('separates unlinked PDFs and mappings into tabs with accurate count badges', async () => {
+    it('opens the detail drawer and highlights evidence_quote on the page text', async () => {
       const user = userEvent.setup();
-      const onOpenPdf = vi.fn();
-      const onCreateMapping = vi.fn();
+      vi.spyOn(apiClient, 'getFactReviewQueue').mockResolvedValue(listResponse);
+      const detailResponse: FactReviewDetailResponse = {
+        fact: queueItem,
+        page: {
+          pdf_text_id: 'pt-1',
+          file_name: 'ABC_overview.pdf',
+          page_number: 3,
+          extracted_text: 'Header line\nABC Vietnam Ltd legal name here',
+          is_usable: true,
+          injection_flag: false,
+        },
+        page_facts: [
+          {
+            id: 'fact-1',
+            fact_index: 0,
+            section_key: 'account_and_site',
+            fact_type: 'account_profile',
+            value: { legal_name: 'ABC Vietnam Ltd' },
+            evidence_quote: 'ABC Vietnam Ltd',
+            confidence: 0.87,
+            review_status: 'PENDING',
+            is_target: true,
+          },
+        ],
+      };
+      const detailSpy = vi
+        .spyOn(apiClient, 'getFactReviewDetail')
+        .mockResolvedValue(detailResponse);
 
-      render(
-        <CrosswalkReviewPage
-          userRole="ADMIN"
-          unlinkedPdfs={[
-            { id: 'pdf-1', file_name: 'pending-account.pdf', status: 'READY_FOR_REVIEW' },
-          ]}
-          mappings={[
-            {
-              id: 'cw-1',
-              source_system: 'ERP',
-              source_account_id: 'ERP-01',
-              source_account_name: 'ABC Co',
-              target_account_id: 'acc-1',
-              target_account_name: 'ABC Vietnam Ltd',
-              review_status: 'PENDING',
-              created_at: '2026-12-30T00:00:00Z',
-            },
-          ]}
-          onOpenPdf={onOpenPdf}
-          onCreateMapping={onCreateMapping}
-        />,
+      const { container } = render(<FactReviewPage token="tok" userRole="ADMIN" />);
+
+      const detailButton = await screen.findByRole('button', {
+        name: /Xem chi tiết/i,
+      });
+      await user.click(detailButton);
+
+      await waitFor(() => {
+        expect(detailSpy).toHaveBeenCalledWith('tok', 'fact-1');
+      });
+      await waitFor(() => {
+        expect(container.querySelector('mark')?.textContent).toBe('ABC Vietnam Ltd');
+      });
+    });
+
+    it('shows an API error when the queue request fails', async () => {
+      vi.spyOn(apiClient, 'getFactReviewQueue').mockRejectedValue(
+        new ApiError('Sự cố API hàng chờ', 500),
       );
 
-      const pdfTab = screen.getByRole('tab', { name: /PDF chưa gắn Account.*1/i });
-      const mappingTab = screen.getByRole('tab', { name: /Crosswalk mappings.*1/i });
-      expect(pdfTab).toHaveAttribute('aria-selected', 'true');
-      expect(screen.getByText('pending-account.pdf')).toBeInTheDocument();
+      render(<FactReviewPage token="tok" userRole="ADMIN" />);
 
-      await user.click(screen.getByRole('button', { name: 'Mở PDF' }));
-      expect(onOpenPdf).toHaveBeenCalledTimes(1);
-      await user.click(screen.getByRole('button', { name: 'Tạo mapping' }));
-      expect(onCreateMapping).toHaveBeenCalledTimes(1);
-
-      await user.click(mappingTab);
-      expect(mappingTab).toHaveAttribute('aria-selected', 'true');
-      expect(screen.getByText('ERP-01')).toBeInTheDocument();
-    });
-
-    it('shows compact empty state with quick switch when lists are empty', async () => {
-      const user = userEvent.setup();
-      render(<CrosswalkReviewPage userRole="ADMIN" />);
-
-      expect(screen.getByText(/Không có tệp PDF nào đang chờ gắn Account/i)).toBeInTheDocument();
-      await user.click(screen.getByRole('button', { name: /Xem Crosswalk mappings \(0\)/i }));
-      expect(screen.getByText(/Chưa có bản ghi Crosswalk mapping nào cần duyệt/i)).toBeInTheDocument();
+      await waitFor(() => {
+        expect(screen.getByText('Sự cố API hàng chờ')).toBeInTheDocument();
+      });
+      expect(
+        screen.getByText('Không tải được hàng chờ sự kiện'),
+      ).toBeInTheDocument();
     });
   });
 });
