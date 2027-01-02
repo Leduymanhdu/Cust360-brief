@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import type { ReactNode } from "react";
+import { useI18n } from "../../i18n";
 import styles from "./Drawer.module.css";
 
 const FOCUSABLE_SELECTOR =
@@ -35,6 +36,7 @@ export function Drawer({
   closeOnEscape = true,
 }: DrawerProps) {
   const drawerRef = useRef<HTMLElement>(null);
+  const { t } = useI18n();
 
   useEffect(() => {
     if (!open) return;
@@ -108,7 +110,7 @@ export function Drawer({
               type="button"
               className={styles.close}
               onClick={onClose}
-              aria-label="Đóng"
+              aria-label={t('ui.close')}
             >
               ✕
             </button>

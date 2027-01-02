@@ -4,17 +4,18 @@ import { Alert } from '../ui/Alert';
 import { Button } from '../ui/Button';
 import { Modal } from '../ui/Modal';
 import { Select } from '../ui/Select';
+import { useI18n } from '../../i18n';
 import type { BriefingSectionKey, FeedbackPayload, FeedbackType } from '../../types/api';
 import styles from './FeedbackForm.module.css';
 
 const MIN_DESCRIPTION = 10;
 
-const FEEDBACK_TYPE_OPTIONS: { value: FeedbackType; label: string }[] = [
-  { value: 'INCORRECT_DATA', label: 'Dữ liệu sai / không chính xác' },
-  { value: 'MISSING_DATA', label: 'Thiếu dữ liệu' },
-  { value: 'CITATION_ISSUE', label: 'Vấn đề trích dẫn / nguồn' },
-  { value: 'UI_BUG', label: 'Lỗi giao diện' },
-  { value: 'OTHER', label: 'Khác' },
+const FEEDBACK_TYPE_OPTIONS: { value: FeedbackType; labelKey: string }[] = [
+  { value: 'INCORRECT_DATA', labelKey: 'feedback.type.INCORRECT_DATA' },
+  { value: 'MISSING_DATA', labelKey: 'feedback.type.MISSING_DATA' },
+  { value: 'CITATION_ISSUE', labelKey: 'feedback.type.CITATION_ISSUE' },
+  { value: 'UI_BUG', labelKey: 'feedback.type.UI_BUG' },
+  { value: 'OTHER', labelKey: 'feedback.type.OTHER' },
 ];
 
 /** Ngữ cảnh cuộc họp + phần mà phản hồi gắn vào. */
@@ -59,6 +60,7 @@ export function FeedbackForm({
 
   const formId = useId();
   const descriptionId = useId();
+  const { t } = useI18n();
 
   // Đặt lại trạng thái mỗi khi mở biểu mẫu cho một phần khác.
   useEffect(() => {
@@ -86,9 +88,9 @@ export function FeedbackForm({
 
   const validate = () => {
     const next: { type?: string; description?: string } = {};
-    if (!type) next.type = 'Vui lòng chọn loại phản hồi.';
+    if (!type) next.type = t('feedback.error.type');
     if (description.trim().length < MIN_DESCRIPTION) {
-      next.description = `Vui lòng mô tả lỗi ít nhất ${MIN_DESCRIPTION} ký tự.`;
+      next.description = t('feedback.error.description', { min: MIN_DESCRIPTION });
     }
     setErrors(next);
     return Object.keys(next).length === 0;
@@ -110,35 +112,35 @@ export function FeedbackForm({
       });
       setSubmitted(true);
     } catch (reason) {
-      setSubmitError(reason instanceof Error ? reason.message : 'Gửi phản hồi thất bại.');
+      setSubmitError(reason instanceof Error ? reason.message : t('feedback.error.submit'));
     } finally {
       setSubmitting(false);
     }
   };
 
   const citationOptions = [
-    { value: '', label: 'Không liên kết trích dẫn' },
-    ...citationNumbers.map((number) => ({ value: String(number), label: `Trích dẫn [${number}]` })),
+    { value: '', label: t('feedback.citation.none') },
+    ...citationNumbers.map((number) => ({ value: String(number), label: t('feedback.citation.item', { number }) })),
   ];
 
   const footer = confirmClose ? (
     <>
       <Button variant="quiet" onClick={() => setConfirmClose(false)}>
-        Tiếp tục chỉnh sửa
+        {t('feedback.action.continueEditing')}
       </Button>
       <Button variant="danger" onClick={onClose}>
-        Đóng &amp; hủy nội dung
+        {t('feedback.action.discard')}
       </Button>
     </>
   ) : submitted ? (
-    <Button onClick={onClose}>Đóng</Button>
+    <Button onClick={onClose}>{t('feedback.action.close')}</Button>
   ) : (
     <>
       <Button variant="quiet" onClick={requestClose} disabled={submitting}>
-        Hủy
+        {t('feedback.action.cancel')}
       </Button>
       <Button type="submit" form={formId} loading={submitting}>
-        Gửi phản hồi
+        {t('feedback.action.submit')}
       </Button>
     </>
   );
@@ -147,59 +149,59 @@ export function FeedbackForm({
     <Modal
       open={open}
       onClose={requestClose}
-      title="Gửi phản hồi"
+      title={t('feedback.title')}
       footer={footer}
       closeOnOverlayClick={!submitting}
       closeOnEscape={!submitting}
     >
       {!context ? (
-        <Alert variant="warning" title="Thiếu ngữ cảnh">
-          Không xác định được cuộc họp hoặc phần cần phản hồi.
+        <Alert variant="warning" title={t('feedback.missingContext.title')}>
+          {t('feedback.missingContext.body')}
         </Alert>
       ) : confirmClose ? (
-        <Alert variant="warning" title="Nội dung chưa được gửi">
-          Bạn có nội dung chưa gửi trong biểu mẫu. Nếu đóng bây giờ, nội dung sẽ bị hủy và không thể khôi phục.
+        <Alert variant="warning" title={t('feedback.unsent.title')}>
+          {t('feedback.unsent.body')}
         </Alert>
       ) : submitted ? (
-        <Alert variant="success" title="Đã gửi phản hồi">
-          Cảm ơn bạn. Phản hồi cho phần “{context.sectionTitle}” đã được ghi nhận và sẽ được xem xét.
+        <Alert variant="success" title={t('feedback.submitted.title')}>
+          {t('feedback.submitted.body', { section: context.sectionTitle })}
         </Alert>
       ) : (
         <form id={formId} className={styles.form} onSubmit={handleSubmit} noValidate>
           <dl className={styles.context}>
             <div className={styles.contextItem}>
-              <dt>Cuộc họp</dt>
+              <dt>{t('feedback.context.meeting')}</dt>
               <dd>
                 {context.accountName}
                 <span className={styles.contextMeta}> · {context.briefingId}</span>
               </dd>
             </div>
             <div className={styles.contextItem}>
-              <dt>Phần</dt>
+              <dt>{t('feedback.context.section')}</dt>
               <dd>{context.sectionTitle}</dd>
             </div>
           </dl>
 
           {submitError ? (
-            <Alert variant="error" title="Gửi phản hồi thất bại">
+            <Alert variant="error" title={t('feedback.submitError.title')}>
               {submitError}
             </Alert>
           ) : null}
 
           <Select
-            label="Loại phản hồi"
+            label={t('feedback.field.typeLabel')}
             required
             name="feedback_type"
             value={type}
-            placeholder="Chọn loại phản hồi"
-            options={FEEDBACK_TYPE_OPTIONS}
+            placeholder={t('feedback.field.typePlaceholder')}
+            options={FEEDBACK_TYPE_OPTIONS.map((option) => ({ value: option.value, label: t(option.labelKey) }))}
             errorMessage={errors.type}
             onChange={(event) => setType(event.target.value as FeedbackType | '')}
           />
 
           <div className={styles.field}>
             <label className={styles.label} htmlFor={descriptionId}>
-              Mô tả lỗi <span className={styles.required}>*</span>
+              {t('feedback.field.descriptionLabel')} <span className={styles.required}>*</span>
             </label>
             <textarea
               id={descriptionId}
@@ -209,7 +211,7 @@ export function FeedbackForm({
               rows={5}
               aria-invalid={errors.description ? true : undefined}
               aria-describedby={`${descriptionId}-help`}
-              placeholder="Mô tả nội dung sai, thông tin còn thiếu hoặc sự cố bạn gặp phải…"
+              placeholder={t('feedback.field.descriptionPlaceholder')}
               onChange={(event) => setDescription(event.target.value)}
             />
             {errors.description ? (
@@ -218,20 +220,20 @@ export function FeedbackForm({
               </p>
             ) : (
               <p id={`${descriptionId}-help`} className={styles.helper}>
-                Tối thiểu {MIN_DESCRIPTION} ký tự.
+                {t('feedback.field.helper', { min: MIN_DESCRIPTION })}
               </p>
             )}
           </div>
 
           <Select
-            label="Liên kết trích dẫn (nếu có)"
+            label={t('feedback.field.citationLabel')}
             name="citation_number"
             value={citation}
             options={citationOptions}
             helperText={
               citationNumbers.length
-                ? 'Chọn trích dẫn trong phần nếu phản hồi liên quan tới nguồn cụ thể.'
-                : 'Phần này không có trích dẫn để liên kết.'
+                ? t('feedback.field.citationHelperWith')
+                : t('feedback.field.citationHelperWithout')
             }
             disabled={!citationNumbers.length}
             onChange={(event) => setCitation(event.target.value)}

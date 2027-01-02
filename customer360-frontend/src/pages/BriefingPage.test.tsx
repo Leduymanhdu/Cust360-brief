@@ -42,6 +42,9 @@ const PDF_CITATION: ApiCitation = {
   page_number: 3,
   source_excerpt: 'ABC Vietnam Ltd - manufacturing facility overview.',
   validation_status: 'VALID',
+  file_hash: 'sha256-demo-pdf-hash',
+  crosswalk_id: 'crosswalk-demo-id',
+  crosswalk_status: 'APPROVED',
 };
 
 const COMMERCIAL_CITATION: ApiCitation = {
@@ -103,14 +106,23 @@ describe('BriefingPage flows', () => {
     expect(screen.getByRole('heading', { name: /Thông tin thương mại/i })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: /Vấn đề dịch vụ/i })).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: /Câu hỏi đề xuất & dữ liệu còn thiếu/i })).toBeInTheDocument();
+    // Phần thiếu dữ liệu hiển thị placeholder "gap" do backend trả về.
+    expect(screen.getAllByText(/Chưa có dữ liệu cho mục này\./).length).toBeGreaterThan(0);
 
     // Citation metadata comes from the backend payload (source_name + type + page + validation).
     await waitFor(() => {
       expect(screen.getByText(/ABC_Vietnam_overview\.pdf/)).toBeInTheDocument();
     });
     expect(screen.getByText(/Trang 3/)).toBeInTheDocument();
+    screen.getAllByRole('button', { name: /Xem ngu/ })[0].click();
+    const sourceDialog = await screen.findByRole('dialog');
+    expect(sourceDialog).toHaveTextContent('sha256-demo-pdf-hash');
+    expect(sourceDialog).toHaveTextContent('crosswalk-demo-id');
+    // Trạng thái Crosswalk lấy từ API Citation, hiển thị ngay trong panel nguồn.
+    expect(sourceDialog).toHaveTextContent('Trạng thái Crosswalk');
+    expect(sourceDialog).toHaveTextContent('Crosswalk đã duyệt');
     expect(screen.getByText(/Order Management System/)).toBeInTheDocument();
-    expect(screen.getByText(/Tài liệu PDF/)).toBeInTheDocument();
+    expect(screen.getAllByText(/Tài liệu PDF/)[0]).toBeInTheDocument();
     expect(screen.getAllByText(/Đã xác minh/).length).toBeGreaterThan(0);
   });
 
@@ -199,5 +211,52 @@ describe('BriefingPage flows', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Nguồn bằng chứng' });
     expect(within(dialog).getByText('Trích dẫn không hợp lệ')).toBeInTheDocument();
     expect(within(dialog).queryByRole('button', { name: 'Mở bằng chứng' })).not.toBeInTheDocument();
+  });
+
+  it('shows an unknown crosswalk status when the API omits it for a PDF source', async () => {
+    const noCrosswalk: ApiCitation = {
+      ...PDF_CITATION,
+      file_hash: null,
+      crosswalk_id: null,
+      crosswalk_status: null,
+    };
+    vi.spyOn(apiClient, 'generateBriefing').mockResolvedValue({
+      briefing_id: 'b-1',
+      status: 'COMPLETED',
+      message: 'ok',
+    });
+    vi.spyOn(apiClient, 'getBriefing').mockResolvedValue(COMPLETED_BRIEFING);
+    vi.spyOn(apiClient, 'getCitations').mockResolvedValue({
+      briefing_id: 'b-1',
+      citations: [noCrosswalk],
+    });
+
+    renderPage();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Xem nguồn trích dẫn [1]' }));
+
+    const dialog = await screen.findByRole('dialog', { name: 'Nguồn bằng chứng' });
+    const crosswalkLabel = within(dialog).getByText('Trạng thái Crosswalk');
+    expect(crosswalkLabel.closest('div')).toHaveTextContent('Không xác định');
+  });
+
+  it('does not show a crosswalk status row for COMMERCIAL citations', async () => {
+    vi.spyOn(apiClient, 'generateBriefing').mockResolvedValue({
+      briefing_id: 'b-1',
+      status: 'COMPLETED',
+      message: 'ok',
+    });
+    vi.spyOn(apiClient, 'getBriefing').mockResolvedValue(COMPLETED_BRIEFING);
+    vi.spyOn(apiClient, 'getCitations').mockResolvedValue({
+      briefing_id: 'b-1',
+      citations: [COMMERCIAL_CITATION],
+    });
+
+    renderPage();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Xem nguồn trích dẫn [2]' }));
+
+    const dialog = await screen.findByRole('dialog', { name: 'Nguồn bằng chứng' });
+    expect(within(dialog).queryByText('Trạng thái Crosswalk')).not.toBeInTheDocument();
   });
 });

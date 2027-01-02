@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Alert } from '../ui/Alert';
 import { Badge } from '../ui/Badge';
 import { Button } from '../ui/Button';
+import { useI18n } from '../../i18n';
 import { apiClient, ApiError } from '../../services/apiClient';
 import styles from './ExportPDFButton.module.css';
 
@@ -28,6 +29,7 @@ export function ExportPDFButton({
   const [statusMessage, setStatusMessage] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
   const [accessDenied, setAccessDenied] = useState(false);
+  const { t } = useI18n();
 
   async function handleExport() {
     if (!briefingId || !token || exporting || disabled) return;
@@ -49,16 +51,16 @@ export function ExportPDFButton({
 
       setStatusMessage(
         isDemoWatermark
-          ? `Đã tải file "${filename}" (bản demo có watermark).`
-          : `Đã tải file "${filename}" thành công.`,
+          ? t('briefing.export.demoSuccessMessage', { filename })
+          : t('briefing.export.successMessage', { filename }),
       );
     } catch (reason) {
       if (reason instanceof ApiError && reason.status === 403) {
         setAccessDenied(true);
-        setErrorMessage('Bạn không có quyền xuất PDF cho tài khoản này (HTTP 403).');
+        setErrorMessage(t('briefing.export.forbiddenMessage'));
       } else {
         setErrorMessage(
-          reason instanceof Error ? reason.message : 'Không thể xuất file PDF. Vui lòng thử lại.',
+          reason instanceof Error ? reason.message : t('briefing.export.errorMessage'),
         );
       }
     } finally {
@@ -70,8 +72,8 @@ export function ExportPDFButton({
     <div className={`${styles.wrapper} briefing-screen-only`}>
       <div className={styles.actions}>
         {isDemoWatermark ? (
-          <Badge variant="warning" title="Backend đang xuất file PDF mẫu có watermark">
-            PDF Demo / Watermark
+          <Badge variant="warning" title={t('briefing.export.demoBadgeTitle')}>
+            {t('briefing.export.demoBadge')}
           </Badge>
         ) : null}
         <Button
@@ -80,18 +82,23 @@ export function ExportPDFButton({
           disabled={disabled || !briefingId || !token}
           onClick={() => void handleExport()}
         >
-          {exporting ? 'Đang tạo/tải PDF…' : 'Export PDF'}
+          {exporting ? t('briefing.export.exporting') : t('briefing.export.export')}
         </Button>
       </div>
 
       {isDemoWatermark && !errorMessage && !statusMessage ? (
         <Alert className={styles.notice} variant="info" role="status">
-          File tải xuống từ API hiện là bản demo có watermark tích hợp, chưa phải báo cáo khách hàng chính thức.
+          {t('briefing.export.demoNotice')}
         </Alert>
       ) : null}
 
       {statusMessage ? (
-        <Alert className={styles.notice} variant="success" title="Xuất PDF thành công" role="status">
+        <Alert
+          className={styles.notice}
+          variant="success"
+          title={t('briefing.export.successTitle')}
+          role="status"
+        >
           {statusMessage}
         </Alert>
       ) : null}
@@ -100,7 +107,7 @@ export function ExportPDFButton({
         <Alert
           className={styles.notice}
           variant={accessDenied ? 'warning' : 'error'}
-          title={accessDenied ? 'Không có quyền truy cập' : 'Xuất PDF thất bại'}
+          title={accessDenied ? t('briefing.export.forbiddenTitle') : t('briefing.export.errorTitle')}
         >
           {errorMessage}
         </Alert>

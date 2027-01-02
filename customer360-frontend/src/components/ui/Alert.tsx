@@ -1,4 +1,5 @@
 import type { HTMLAttributes, ReactNode } from "react";
+import { useI18n } from "../../i18n";
 import styles from "./Alert.module.css";
 
 export type AlertVariant = "info" | "success" | "warning" | "error";
@@ -32,6 +33,7 @@ export function Alert({
   role = "alert",
   ...rest
 }: AlertProps) {
+  const { t } = useI18n();
   const classes = [styles.alert, styles[variant], className ?? ""]
     .filter(Boolean)
     .join(" ");
@@ -50,7 +52,7 @@ export function Alert({
           type="button"
           className={styles.close}
           onClick={onDismiss}
-          aria-label="Đóng thông báo"
+          aria-label={t('ui.closeAlert')}
         >
           ✕
         </button>

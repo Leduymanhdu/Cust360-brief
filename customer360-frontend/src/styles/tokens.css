@@ -98,13 +98,59 @@
   --radius-md: 8px;
   --radius-lg: 12px;
   --radius-xl: 16px;
+  --radius-2xl: 20px;
   --radius-pill: 999px;
 
-  /* ---------- Shadow ---------- */
+  /* ---------- Shadow (lớp mềm, tinh tế kiểu enterprise) ---------- */
   --shadow-xs: 0 1px 2px rgb(15 23 42 / 4%);
-  --shadow-sm: 0 1px 3px rgb(15 23 42 / 6%), 0 1px 2px rgb(15 23 42 / 4%);
-  --shadow-md: 0 4px 12px rgb(15 23 42 / 8%);
-  --shadow-lg: 0 16px 40px rgb(15 23 42 / 12%);
+  --shadow-sm: 0 1px 2px rgb(15 23 42 / 4%), 0 2px 6px rgb(15 23 42 / 6%);
+  --shadow-md: 0 6px 16px rgb(15 23 42 / 8%), 0 2px 6px rgb(15 23 42 / 5%);
+  --shadow-lg: 0 18px 44px rgb(15 23 42 / 14%), 0 6px 16px rgb(15 23 42 / 6%);
+  --shadow-primary: 0 6px 16px rgb(3 105 161 / 28%);
+  --shadow-ring: 0 0 0 3px rgb(3 105 161 / 16%);
+
+  /* ---------- Gradient / Surface đặc trưng ---------- */
+  --gradient-brand: linear-gradient(135deg, #0ea5e9, #0369a1);
+  --gradient-brand-strong: linear-gradient(135deg, #0284c7, #075985);
+  --gradient-navy: linear-gradient(180deg, #16233d 0%, #0f172a 55%, #0a1120 100%);
+  --gradient-surface: linear-gradient(180deg, #ffffff, #fbfdff);
+  --gradient-sheen: linear-gradient(120deg, rgb(255 255 255 / 75%) 0%, rgb(255 255 255 / 0%) 45%);
+
+  /* ---------- Focus ring ---------- */
+  --ring-width: 3px;
+  --ring-offset: 2px;
+  --color-primary-ring: rgb(3 105 161 / 18%);
+
+  /* ---------- Neutral phụ trợ cho nhãn / meta ---------- */
+  --color-text-soft: #6b7b8f;
+  --color-text-faint: #8a97a8;
+
+  /* ---------- Tint cho badge / khối phụ trợ ---------- */
+  --tint-blue-fg: #285d8a;
+  --tint-blue-bg: #e9f2fb;
+  --tint-green-fg: #26734d;
+  --tint-green-bg: #e8f5ed;
+  --tint-amber-fg: #93620c;
+  --tint-amber-bg: #fff4d8;
+  --tint-red-fg: #a63c3c;
+  --tint-red-bg: #fceaea;
+  --tint-slate-fg: #596a81;
+  --tint-slate-bg: #edf1f6;
+  --tint-purple-fg: #665da0;
+  --tint-purple-bg: #efedfb;
+
+  /* Nút nguy hiểm (đỏ đặc, dùng chung cho cả 2 theme) */
+  --color-danger-solid: #dc2626;
+  --color-danger-solid-hover: #b91c1c;
+
+  /* ---------- Nền bảng / dải kẻ ---------- */
+  --color-row-border: #edf1f5;
+  --color-table-head-bg: linear-gradient(180deg, #f8fafc, #f1f5f9);
+
+  /* ---------- Nền riêng của shell ---------- */
+  --app-bg-accent-1: rgb(224 242 254 / 55%);
+  --app-bg-accent-2: rgb(224 231 255 / 40%);
+  --app-footer-bg: linear-gradient(180deg, rgb(255 255 255 / 72%), var(--color-surface));
 
   /* ---------- Breakpoints ---------- */
   --breakpoint-sm: 520px;
@@ -122,4 +168,107 @@
   /* ---------- Transition ---------- */
   --transition-fast: 150ms cubic-bezier(0.22, 1, 0.36, 1);
   --transition-base: 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  --transition-slow: 320ms cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* ============================================================
+ * Dark Mode — ghi đè token khi html[data-theme="dark"]
+ * Giữ nguyên cấu trúc token, chỉ đổi giá trị để đảm bảo WCAG AA.
+ * ============================================================ */
+[data-theme="dark"] {
+  /* Colors */
+  --color-navy: #0b1220;
+  --color-navy-soft: #16233d;
+  --color-primary: #38bdf8;
+  --color-primary-hover: #7dd3fc;
+  --color-primary-soft: #0b2942;
+  --color-primary-border: #1e4b6b;
+
+  /* Text (WCAG AA trên nền tối) */
+  --color-text: #e2e8f0;
+  --color-text-strong: #f8fafc;
+  --color-text-muted: #a4b2c5;
+  --color-text-subtle: #8d9cb1;
+
+  /* Surface */
+  --color-surface: #0f1a2b;
+  --color-surface-alt: #16233d;
+  --color-bg: #0a1120;
+
+  /* Border / line */
+  --color-border: #1e293b;
+  --color-border-strong: #334155;
+  --color-border-subtle: #182438;
+
+  /* Semantic status */
+  --color-success: #4ade80;
+  --color-success-bg: #0f2a1c;
+  --color-success-border: #1c5237;
+
+  --color-warning: #fbbf24;
+  --color-warning-bg: #33260c;
+  --color-warning-border: #6b4c12;
+
+  --color-error: #f87171;
+  --color-error-bg: #3a1414;
+  --color-error-border: #7f1d1d;
+
+  --color-info: #38bdf8;
+  --color-info-bg: #0b2942;
+  --color-info-border: #1e4b6b;
+
+  /* Accent for badge / chip */
+  --color-accent-blue: #38bdf8;
+  --color-accent-blue-bg: #0b2942;
+  --color-accent-purple: #a5b4fc;
+  --color-accent-purple-bg: #211f45;
+
+  /* Focus ring */
+  --color-focus: #7dd3fc;
+
+  /* Neutral phụ trợ */
+  --color-text-soft: #9aa8bb;
+  --color-text-faint: #8291a6;
+
+  /* Tint cho badge / khối phụ trợ */
+  --tint-blue-fg: #7dd3fc;
+  --tint-blue-bg: #0f2b42;
+  --tint-green-fg: #6ee7a8;
+  --tint-green-bg: #0f2a1c;
+  --tint-amber-fg: #fbbf24;
+  --tint-amber-bg: #33260c;
+  --tint-red-fg: #fca5a5;
+  --tint-red-bg: #3a1414;
+  --tint-slate-fg: #cbd5e1;
+  --tint-slate-bg: #1b2740;
+  --tint-purple-fg: #b4bcfa;
+  --tint-purple-bg: #211f45;
+
+  /* Nền bảng / dải kẻ */
+  --color-row-border: #1b2740;
+  --color-table-head-bg: linear-gradient(180deg, #16233d, #131e33);
+
+  /* Shadow (đậm hơn trên nền tối) */
+  --shadow-xs: 0 1px 2px rgb(0 0 0 / 40%);
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / 40%), 0 2px 6px rgb(0 0 0 / 34%);
+  --shadow-md: 0 6px 16px rgb(0 0 0 / 46%), 0 2px 6px rgb(0 0 0 / 34%);
+  --shadow-lg: 0 18px 44px rgb(0 0 0 / 58%), 0 6px 16px rgb(0 0 0 / 40%);
+  --shadow-primary: 0 6px 16px rgb(56 189 248 / 26%);
+  --shadow-ring: 0 0 0 3px rgb(56 189 248 / 22%);
+
+  /* Gradient / Surface */
+  --gradient-brand: linear-gradient(135deg, #0ea5e9, #0369a1);
+  --gradient-brand-strong: linear-gradient(135deg, #0ea5e9, #075985);
+  --gradient-navy: linear-gradient(180deg, #101c33 0%, #0a1120 55%, #060b16 100%);
+  --gradient-surface: linear-gradient(180deg, #101a2b, #0d1626);
+  --gradient-sheen: linear-gradient(120deg, rgb(255 255 255 / 8%) 0%, rgb(255 255 255 / 0%) 45%);
+
+  /* Focus ring alpha */
+  --color-primary-ring: rgb(56 189 248 / 22%);
+
+  /* Nền riêng của shell */
+  --app-bg-accent-1: rgb(11 41 66 / 60%);
+  --app-bg-accent-2: rgb(33 31 69 / 45%);
+  --app-footer-bg: linear-gradient(180deg, rgb(16 26 43 / 72%), var(--color-surface));
 }

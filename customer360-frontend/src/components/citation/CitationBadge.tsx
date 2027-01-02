@@ -6,6 +6,7 @@ import React, {
   useId,
 } from 'react';
 import type { ApiCitation } from '../../types/api';
+import { useI18n } from '../../i18n';
 import styles from './CitationBadge.module.css';
 
 const PDFIcon = () => (
@@ -64,6 +65,7 @@ export const CitationBadge: React.FC<CitationBadgeProps> = ({
   const [visible, setVisible] = useState(false);
   const [pinned, setPinned] = useState(false);
   const [placement, setPlacement] = useState<'top' | 'bottom'>('top');
+  const { t } = useI18n();
 
   const badgeRef = useRef<HTMLButtonElement>(null);
   const tooltipRef = useRef<HTMLDivElement>(null);
@@ -150,8 +152,8 @@ export const CitationBadge: React.FC<CitationBadgeProps> = ({
         <button
           type="button"
           className={`${styles.badge} ${styles.badgeUnknown}`}
-          title={`Không tìm thấy trích dẫn [${citationNumber}]`}
-          aria-label={`Trích dẫn số ${citationNumber} – thiếu nguồn`}
+          title={t('citation.unknownTitle', { number: citationNumber })}
+          aria-label={t('citation.unknownAria', { number: citationNumber })}
           aria-haspopup="dialog"
           onClick={() => onSelect(citationNumber)}
         >
@@ -162,14 +164,14 @@ export const CitationBadge: React.FC<CitationBadgeProps> = ({
     return (
       <span
         className={`${styles.badge} ${styles.badgeUnknown}`}
-        title={`Không tìm thấy trích dẫn [${citationNumber}]`}
+        title={t('citation.unknownTitle', { number: citationNumber })}
       >
         [{citationNumber}]
       </span>
     );
   }
 
-  const sourceLabel = citation.source_type === 'PDF' ? 'PDF' : 'CSV / Thương mại';
+  const sourceLabel = citation.source_type === 'PDF' ? 'PDF' : t('citation.sourceLabel.commercial');
   const SourceIcon = citation.source_type === 'PDF' ? PDFIcon : CSVIcon;
 
   return (
@@ -178,7 +180,7 @@ export const CitationBadge: React.FC<CitationBadgeProps> = ({
         ref={badgeRef}
         type="button"
         className={`${styles.badge} ${pinned ? styles.badgePinned : ''}`}
-        aria-label={`Trích dẫn số ${citationNumber}`}
+        aria-label={t('citation.badgeAria', { number: citationNumber })}
         aria-describedby={visible ? tooltipId : undefined}
         aria-expanded={visible}
         aria-haspopup={onSelect ? 'dialog' : undefined}
@@ -213,7 +215,7 @@ export const CitationBadge: React.FC<CitationBadgeProps> = ({
             <span>{sourceLabel}</span>
             {citation.source_type === 'PDF' && citation.page_number != null && (
               <span className={styles.pageNumber}>
-                · Trang {citation.page_number}
+                {t('citation.page', { page: citation.page_number })}
               </span>
             )}
           </div>
@@ -234,7 +236,7 @@ export const CitationBadge: React.FC<CitationBadgeProps> = ({
           )}
 
           {!citation.source_name && citation.source_id && (
-            <div className={styles.sourceName}>Nguồn: {citation.source_id}</div>
+            <div className={styles.sourceName}>{t('citation.sourceId', { id: citation.source_id })}</div>
           )}
 
           {citation.validation_status !== 'PENDING' && (
@@ -243,9 +245,9 @@ export const CitationBadge: React.FC<CitationBadgeProps> = ({
                 styles[`validation_${citation.validation_status.toLowerCase()}`]
               }`}
             >
-              {citation.validation_status === 'VALID' && '✓ Đã xác minh'}
-              {citation.validation_status === 'INVALID' && '✗ Không hợp lệ'}
-              {citation.validation_status === 'REJECTED' && '⊘ Bị từ chối'}
+              {citation.validation_status === 'VALID' && t('citation.validation.VALID')}
+              {citation.validation_status === 'INVALID' && t('citation.validation.INVALID')}
+              {citation.validation_status === 'REJECTED' && t('citation.validation.REJECTED')}
             </div>
           )}
         </div>

@@ -1,4 +1,5 @@
 .button {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -9,7 +10,8 @@
   font-weight: var(--font-weight-semibold);
   cursor: pointer;
   transition: background-color var(--transition-fast),
-    border-color var(--transition-fast), color var(--transition-fast);
+    border-color var(--transition-fast), color var(--transition-fast),
+    box-shadow var(--transition-fast), transform var(--transition-fast);
   text-decoration: none;
   white-space: nowrap;
 }
@@ -17,6 +19,10 @@
 .button:focus-visible {
   outline: 3px solid var(--color-focus);
   outline-offset: 2px;
+}
+
+.button:active:not(:disabled) {
+  transform: translateY(1px);
 }
 
 .button:disabled {
@@ -54,40 +60,49 @@
 /* ---------- Variants ---------- */
 .primary {
   color: #fff;
-  background: var(--color-primary);
+  background: var(--gradient-brand-strong);
+  box-shadow: var(--shadow-primary);
 }
 
 .primary:hover:not(:disabled) {
-  background: var(--color-primary-hover);
+  filter: brightness(1.07);
+  box-shadow: 0 8px 20px rgb(3 105 161 / 32%);
+  transform: translateY(-1px);
 }
 
 .secondary {
-  color: #155c91;
+  color: var(--tint-blue-fg);
   background: var(--color-primary-soft);
   border-color: var(--color-primary-border);
 }
 
 .secondary:hover:not(:disabled) {
-  background: #dfedfa;
+  background: var(--color-primary-border);
+  border-color: var(--color-primary);
 }
 
 .quiet {
-  color: #475b73;
-  background: transparent;
+  color: var(--color-text);
+  background: var(--color-surface);
   border-color: var(--color-border);
+  box-shadow: var(--shadow-xs);
 }
 
 .quiet:hover:not(:disabled) {
-  background: #f5f8fb;
+  background: var(--color-surface-alt);
+  border-color: var(--color-border-strong);
+  color: var(--color-text);
 }
 
 .danger {
   color: #fff;
-  background: var(--color-error);
+  background: var(--color-danger-solid);
+  box-shadow: 0 6px 16px rgb(220 38 38 / 22%);
 }
 
 .danger:hover:not(:disabled) {
-  background: #8f2d2d;
+  background: var(--color-danger-solid-hover);
+  transform: translateY(-1px);
 }
 
 .ghost {

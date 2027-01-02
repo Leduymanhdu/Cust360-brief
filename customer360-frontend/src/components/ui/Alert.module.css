@@ -4,7 +4,9 @@
   gap: var(--space-3);
   padding: var(--space-3) var(--space-4);
   border: 1px solid;
+  border-left-width: 3px;
   border-radius: var(--radius-md);
+  box-shadow: var(--shadow-xs);
   font-size: var(--font-size-sm);
   line-height: var(--line-height-base);
 }

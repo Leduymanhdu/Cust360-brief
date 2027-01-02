@@ -2,6 +2,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  gap: 5px;
+  border: 1px solid transparent;
   border-radius: var(--radius-pill);
   font-weight: var(--font-weight-semibold);
   line-height: 1.25;
@@ -21,31 +23,37 @@
 }
 
 .neutral {
-  color: #516782;
-  background: #eef3f8;
+  color: var(--tint-slate-fg);
+  background: var(--tint-slate-bg);
+  border-color: var(--color-border);
 }
 
 .primary {
   color: var(--color-primary);
   background: var(--color-primary-soft);
+  border-color: var(--color-primary-border);
 }
 
 .success {
   color: var(--color-success);
   background: var(--color-success-bg);
+  border-color: var(--color-success-border);
 }
 
 .warning {
   color: var(--color-warning);
   background: var(--color-warning-bg);
+  border-color: var(--color-warning-border);
 }
 
 .error {
   color: var(--color-error);
   background: var(--color-error-bg);
+  border-color: var(--color-error-border);
 }
 
 .info {
   color: var(--color-info);
   background: var(--color-info-bg);
+  border-color: var(--color-info-border);
 }

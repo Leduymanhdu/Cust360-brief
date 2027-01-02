@@ -95,6 +95,7 @@ export interface ApiBriefing {
  * - source_date: ngày của bản ghi với nguồn thương mại; null với nguồn PDF.
  * - source_excerpt: đoạn trích nguyên văn để người dùng đối chiếu.
  * - validation_status: PENDING | VALID | INVALID | REJECTED.
+ * - crosswalk_status: trạng thái duyệt Crosswalk của nguồn PDF; null với nguồn thương mại.
  */
 export interface ApiCitation {
   citation_number: number;
@@ -108,6 +109,7 @@ export interface ApiCitation {
   source_date?: string | null;
   file_hash?: string | null;
   crosswalk_id?: string | null;
+  crosswalk_status?: CrosswalkReviewStatus | null;
 }
 
 export interface CitationsResponse {

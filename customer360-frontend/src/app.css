@@ -19,6 +19,26 @@ button { cursor: pointer; }
 button:disabled { cursor: not-allowed; opacity: 0.6; }
 h1, h2, h3, p { margin-top: 0; }
 
+/* ---------- Custom scrollbar (tinh tế, đồng bộ tông navy) ---------- */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-border-strong) transparent;
+}
+*::-webkit-scrollbar { width: 10px; height: 10px; }
+*::-webkit-scrollbar-track { background: transparent; }
+*::-webkit-scrollbar-thumb {
+  background: var(--color-border-strong);
+  border: 2px solid transparent;
+  border-radius: var(--radius-pill);
+  background-clip: content-box;
+}
+*::-webkit-scrollbar-thumb:hover { background: var(--color-text-subtle); background-clip: content-box; }
+
+/* Scrollbar tông tối riêng cho vùng sidebar navy */
+.app-nav { scrollbar-color: #334155 transparent; }
+.app-nav::-webkit-scrollbar-thumb { background: #334155; background-clip: content-box; }
+.app-nav::-webkit-scrollbar-thumb:hover { background: #475569; background-clip: content-box; }
+
 .skip-link {
   position: absolute;
   left: -9999px;
@@ -52,9 +72,10 @@ h1, h2, h3, p { margin-top: 0; }
   flex-direction: column;
   gap: var(--space-5);
   padding: var(--space-5) var(--space-4);
-  background: var(--color-navy);
+  background: var(--gradient-navy);
   color: #f8fafc;
   border-right: 1px solid #1e293b;
+  box-shadow: 1px 0 0 rgb(255 255 255 / 3%) inset;
 }
 
 .app-brand {
@@ -80,12 +101,12 @@ h1, h2, h3, p { margin-top: 0; }
   height: 40px;
   flex-shrink: 0;
   place-items: center;
-  border-radius: 10px;
+  border-radius: 11px;
   color: #ffffff;
-  background: linear-gradient(135deg, #0284c7, #0369a1);
+  background: var(--gradient-brand);
   font-weight: var(--font-weight-extrabold);
   letter-spacing: -0.05em;
-  box-shadow: 0 2px 8px rgb(2 132 199 / 35%);
+  box-shadow: var(--shadow-primary), 0 0 0 1px rgb(255 255 255 / 12%) inset;
 }
 
 .app-nav {
@@ -109,6 +130,7 @@ h1, h2, h3, p { margin-top: 0; }
 }
 
 .app-nav a {
+  position: relative;
   display: flex;
   min-height: 44px;
   align-items: center;
@@ -119,22 +141,39 @@ h1, h2, h3, p { margin-top: 0; }
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-medium);
   text-decoration: none;
-  transition: background-color var(--transition-fast), color var(--transition-fast);
+  transition: background-color var(--transition-fast), color var(--transition-fast),
+    transform var(--transition-fast);
 }
 .app-nav a svg {
   width: 18px;
   height: 18px;
   flex-shrink: 0;
   opacity: 0.85;
+  transition: opacity var(--transition-fast);
 }
 .app-nav a:hover {
   background: rgba(255, 255, 255, 0.08);
   color: #ffffff;
 }
+.app-nav a:hover svg {
+  opacity: 1;
+}
 .app-nav a.nav-active {
-  background: var(--color-primary);
+  background: var(--gradient-brand-strong);
   color: #ffffff;
   font-weight: var(--font-weight-semibold);
+  box-shadow: var(--shadow-primary), 0 0 0 1px rgb(255 255 255 / 10%) inset;
+}
+.app-nav a.nav-active::before {
+  position: absolute;
+  top: 50%;
+  left: calc(var(--space-3) * -1 + 2px);
+  width: 3px;
+  height: 22px;
+  border-radius: var(--radius-pill);
+  background: #7dd3fc;
+  transform: translateY(-50%);
+  content: "";
 }
 .app-nav a.nav-active svg {
   opacity: 1;
@@ -163,10 +202,11 @@ h1, h2, h3, p { margin-top: 0; }
   flex-shrink: 0;
   place-items: center;
   border-radius: var(--radius-pill);
-  background: #1e293b;
+  background: linear-gradient(135deg, #334155, #1e293b);
   color: #e2e8f0;
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-bold);
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 10%) inset;
 }
 .user-meta {
   display: grid;
@@ -210,11 +250,107 @@ h1, h2, h3, p { margin-top: 0; }
   outline-offset: 2px;
 }
 
+/* ---------- Công tắc Giao diện (sáng/tối) & Ngôn ngữ ---------- */
+.appearance-controls {
+  display: grid;
+  gap: var(--space-3);
+  padding-top: var(--space-4);
+  border-top: 1px solid #1e293b;
+}
+
+.control-field {
+  display: grid;
+  gap: 6px;
+}
+
+.control-label {
+  color: #94a3b8;
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.segmented {
+  display: flex;
+  gap: 3px;
+  padding: 3px;
+  border: 1px solid #334155;
+  border-radius: var(--radius-md);
+  background: rgb(15 23 42 / 55%);
+}
+
+.segment {
+  display: inline-flex;
+  min-height: 34px;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: calc(var(--radius-md) - 3px);
+  background: transparent;
+  color: #cbd5e1;
+  font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  transition: background-color var(--transition-fast), color var(--transition-fast),
+    box-shadow var(--transition-fast);
+}
+
+.segment:hover {
+  color: #f8fafc;
+  background: rgb(51 65 85 / 60%);
+}
+
+.segment:focus-visible {
+  outline: 3px solid var(--color-focus);
+  outline-offset: 2px;
+}
+
+.segment-active {
+  color: #0f172a;
+  background: #e2e8f0;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 35%);
+}
+
+.segment-active:hover {
+  color: #0f172a;
+  background: #f1f5f9;
+}
+
+.segment svg {
+  width: 16px;
+  height: 16px;
+}
+
+.segment-text {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 .app-main-col {
   min-width: 0;
   min-height: 100vh;
   display: flex;
   flex-direction: column;
+  background:
+    radial-gradient(900px 520px at 100% -8%, var(--app-bg-accent-1), transparent 62%),
+    radial-gradient(700px 480px at -6% 4%, var(--app-bg-accent-2), transparent 55%),
+    var(--color-bg);
 }
 
 .app-content {
@@ -228,20 +364,22 @@ h1, h2, h3, p { margin-top: 0; }
   margin-top: auto;
   padding: var(--space-4) var(--space-6);
   border-top: 1px solid var(--color-border);
-  color: var(--color-text-muted);
-  background: var(--color-surface);
+  color: var(--color-text-subtle);
+  background: var(--app-footer-bg);
+  backdrop-filter: blur(6px);
   text-align: center;
   font-size: var(--font-size-xs);
+  letter-spacing: 0.01em;
 }
 
 /* ---------- Legacy utility classes kept compatible ---------- */
 .workspace-section { width: min(1200px, calc(100% - 40px)); flex: 1; margin: 0 auto; padding: var(--space-8) 0 var(--space-12); }
 .button { display: inline-flex; min-height: 42px; align-items: center; justify-content: center; gap: var(--space-2); padding: 0 var(--space-4); border: 1px solid transparent; border-radius: var(--radius-md); font-weight: var(--font-weight-semibold); transition: background-color var(--transition-fast), border-color var(--transition-fast); }
 .button:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
-.button-primary { color: #ffffff; background: var(--color-primary); }
-.button-primary:hover { background: var(--color-primary-hover); }
+.button-primary { color: #ffffff; background: var(--gradient-brand-strong); box-shadow: var(--shadow-primary); }
+.button-primary:hover { background: var(--gradient-brand-strong); filter: brightness(1.06); }
 .button-secondary { color: var(--color-primary); background: var(--color-primary-soft); border-color: var(--color-primary-border); }
-.button-secondary:hover { background: #bae6fd; }
+.button-secondary:hover { background: var(--color-primary-border); }
 .button-quiet { color: var(--color-text-muted); background: transparent; border-color: var(--color-border); }
 .button-quiet:hover { background: var(--color-surface-alt); color: var(--color-text); }
 .text-button { padding: 0; border: 0; color: var(--color-primary); background: transparent; font-weight: var(--font-weight-semibold); }
@@ -277,9 +415,16 @@ h1, h2, h3, p { margin-top: 0; }
   }
   .user-menu {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     padding-top: var(--space-3);
+  }
+  .appearance-controls {
+    flex-basis: 100%;
+    grid-template-columns: 1fr 1fr;
+    gap: var(--space-4);
+    margin-top: var(--space-1);
   }
   .logout-btn {
     width: auto;

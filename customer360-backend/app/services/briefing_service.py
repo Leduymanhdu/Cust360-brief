@@ -5,7 +5,7 @@ from uuid import UUID
 
 from sqlalchemy.orm import Session
 
-from app.models import Briefing, Citation, CommercialRecord, PdfText
+from app.models import Briefing, Citation, CommercialRecord, Crosswalk, PdfText
 from app.schemas import BriefingResponse, BriefingSections, BriefingSection, BriefingStatus, CitationItem
 
 
@@ -110,10 +110,23 @@ def citation_items(db: Session, briefing_id: UUID) -> list[CitationItem]:
     rows = db.query(Citation).filter(Citation.briefing_id == briefing_id).order_by(Citation.citation_number).all()
     items = []
     for row in rows:
+        crosswalk_status = None
         if row.source_type == "PDF":
             source = db.get(PdfText, row.pdf_text_id) if row.pdf_text_id else None
             source_name = source.file_name if source else "PDF source"
             page_number = source.page_number if source else None
+            # Resolve trạng thái Crosswalk của nguồn PDF qua tên file (theo mẫu evidence_service).
+            if source is not None:
+                crosswalk = (
+                    db.query(Crosswalk)
+                    .filter(
+                        Crosswalk.account_id == source.account_id,
+                        Crosswalk.source_pdf_name == source.file_name,
+                    )
+                    .first()
+                )
+                if crosswalk is not None:
+                    crosswalk_status = crosswalk.review_status
         else:
             source = db.get(CommercialRecord, row.commercial_record_id) if row.commercial_record_id else None
             source_name = source.source_system if source else "Commercial record"
@@ -127,5 +140,6 @@ def citation_items(db: Session, briefing_id: UUID) -> list[CitationItem]:
             page_number=page_number,
             source_excerpt=row.source_excerpt,
             validation_status=row.validation_status,
+            crosswalk_status=crosswalk_status,
         ))
     return items

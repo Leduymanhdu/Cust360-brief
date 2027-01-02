@@ -1,4 +1,5 @@
 import type { ButtonHTMLAttributes, ReactNode } from "react";
+import { useI18n } from "../../i18n";
 import styles from "./Button.module.css";
 
 export type ButtonVariant = "primary" | "secondary" | "quiet" | "danger" | "ghost";
@@ -27,6 +28,7 @@ export function Button({
   type = "button",
   ...rest
 }: ButtonProps) {
+  const { t } = useI18n();
   const classes = [
     styles.button,
     styles[variant],
@@ -49,7 +51,7 @@ export function Button({
       {loading ? (
         <>
           <span className={styles.spinner} aria-hidden="true" />
-          <span>Đang xử lý…</span>
+          <span>{t('ui.loading')}</span>
         </>
       ) : (
         children

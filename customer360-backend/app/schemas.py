@@ -192,6 +192,10 @@ class CitationItem(APIModel):
         default=None,
         description="Crosswalk mapping ID linking this PDF source to its external source system.",
     )
+    crosswalk_status: Literal["PENDING", "APPROVED", "REJECTED"] | None = Field(
+        default=None,
+        description="Review status of the Crosswalk mapping backing this PDF source.",
+    )
 
 
 class BriefingCitationsResponse(APIModel):
