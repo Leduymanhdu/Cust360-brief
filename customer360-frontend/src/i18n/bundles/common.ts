@@ -1,0 +1,71 @@
+import type { LocaleBundle } from '../types';
+
+// Nhãn dùng chung: shell (sidebar/footer), thư viện UI, và các chuỗi lặp lại.
+export const commonBundle: LocaleBundle = {
+  vi: {
+    // Shell
+    'app.skipToContent': 'Chuyển tới nội dung chính',
+    'app.mainNav': 'Điều hướng chính',
+    'app.brandName': 'Customer 360',
+    'app.brandSubtitle': 'Briefing Assistant',
+    'app.footer': 'Customer 360 · Dữ liệu hiển thị theo quyền truy cập tài khoản.',
+    'app.searchError': 'Không thể tìm tài khoản.',
+    'nav.groupSearch': 'Tra cứu',
+    'nav.accounts': 'Tài khoản',
+    'nav.groupAdmin': 'Quản trị & Dữ liệu',
+    'nav.imports': 'Nhập dữ liệu',
+    'nav.access': 'Thu hồi quyền',
+    'nav.audit': 'Audit Log',
+    'nav.groupSteward': 'Data Steward',
+    'nav.crosswalk': 'Crosswalk',
+    'nav.facts': 'Sự kiện chờ duyệt',
+    'nav.logout': 'Đăng xuất',
+    // Bộ điều khiển giao diện / ngôn ngữ
+    'controls.theme': 'Giao diện',
+    'controls.themeLight': 'Sáng',
+    'controls.themeDark': 'Tối',
+    'controls.themeSystem': 'Theo hệ thống',
+    'controls.language': 'Ngôn ngữ',
+    'controls.vietnamese': 'Tiếng Việt',
+    'controls.english': 'English',
+    // Thư viện UI dùng chung
+    'ui.close': 'Đóng',
+    'ui.closeAlert': 'Đóng thông báo',
+    'ui.loading': 'Đang xử lý…',
+    'ui.loadingData': 'Đang tải dữ liệu…',
+    'ui.empty': 'Không có dữ liệu.',
+  },
+  en: {
+    // Shell
+    'app.skipToContent': 'Skip to main content',
+    'app.mainNav': 'Main navigation',
+    'app.brandName': 'Customer 360',
+    'app.brandSubtitle': 'Briefing Assistant',
+    'app.footer': 'Customer 360 · Data displayed according to account access permissions.',
+    'app.searchError': 'Unable to search accounts.',
+    'nav.groupSearch': 'Search',
+    'nav.accounts': 'Accounts',
+    'nav.groupAdmin': 'Administration & Data',
+    'nav.imports': 'Data Import',
+    'nav.access': 'Access Management',
+    'nav.audit': 'Audit Log',
+    'nav.groupSteward': 'Data Steward',
+    'nav.crosswalk': 'Crosswalk',
+    'nav.facts': 'Fact review',
+    'nav.logout': 'Sign out',
+    // Theme / language controls
+    'controls.theme': 'Theme',
+    'controls.themeLight': 'Light',
+    'controls.themeDark': 'Dark',
+    'controls.themeSystem': 'System',
+    'controls.language': 'Language',
+    'controls.vietnamese': 'Tiếng Việt',
+    'controls.english': 'English',
+    // Shared UI kit
+    'ui.close': 'Close',
+    'ui.closeAlert': 'Close notification',
+    'ui.loading': 'Processing…',
+    'ui.loadingData': 'Loading data…',
+    'ui.empty': 'No data.',
+  },
+};

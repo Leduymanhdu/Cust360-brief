@@ -15,6 +15,20 @@ export interface LoginResponse {
   user: ApiUser;
 }
 
+/** Payload cho POST /api/v1/auth/register (không cho tự chọn role hoặc Account). */
+export interface RegisterRequest {
+  email: string;
+  password: string;
+  full_name: string;
+}
+
+/** Phản hồi của POST /api/v1/auth/register. */
+export interface RegisterResponse extends LoginResponse {
+  onboarding_status?: string;
+  account_access_granted?: boolean;
+  message?: string;
+}
+
 export interface ApiSite {
   id: string;
   site_name: string;
@@ -30,6 +44,12 @@ export interface ApiAccount {
   match_status: 'EXACT' | 'AMBIGUOUS' | 'SINGLE';
   website?: string | null;
   sites?: ApiSite[];
+}
+
+export interface AccountCreatePayload {
+  legal_name: string;
+  tax_code?: string | null;
+  industry?: string | null;
 }
 
 export interface AccountSearchResponse {
@@ -86,6 +106,8 @@ export interface ApiCitation {
   validation_status: 'PENDING' | 'VALID' | 'INVALID' | 'REJECTED';
   source_name?: string;
   source_date?: string | null;
+  file_hash?: string | null;
+  crosswalk_id?: string | null;
 }
 
 export interface CitationsResponse {
@@ -166,7 +188,7 @@ export interface AuditLogEntry {
   created_at: string;
 }
 
-/** Bản ghi Crosswalk mapping (chờ BE triển khai Crosswalk Review API). */
+/** Crosswalk mapping and review provenance returned by the backend. */
 export type CrosswalkReviewStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
 
 export interface CrosswalkMapping {
@@ -174,13 +196,15 @@ export interface CrosswalkMapping {
   source_system: string;
   source_account_id: string;
   source_account_name: string | null;
-  target_account_id: string;
-  target_account_name?: string | null;
-  target_tax_code?: string | null;
-  confidence_note?: string | null;
-  is_ambiguous?: boolean;
+  account_id: string;
+  account_name: string | null;
+  mapped_by: string | null;
+  source_pdf_upload_id: string | null;
+  source_pdf_name: string | null;
+  pdf_uploaded_by: string | null;
   review_status: CrosswalkReviewStatus;
-  reviewed_by?: string | null;
+  reviewed_by: string | null;
+  reviewed_at: string | null;
   created_at: string;
 }
 
@@ -220,4 +244,117 @@ export interface EvidenceListResponse {
   page: number;
   page_size: number;
   has_more: boolean;
+}
+
+export interface CrosswalkPdfUploadResponse {
+  upload_id: string;
+  file_name: string;
+  review_status: 'PENDING';
+}
+
+export interface UnmappedCrosswalkPdf {
+  upload_id: string;
+  file_name: string;
+  uploaded_by: string;
+  created_at: string;
+}
+
+export interface CrosswalkMappingDraft {
+  source_system: string;
+  source_account_id: string;
+  source_account_name?: string | null;
+  account_id: string;
+}
+
+/** Trạng thái duyệt fact (backend quản lý, không phải field GPT trả về). */
+export type FactReviewStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
+
+/** Phần (section) mà một fact được trích ra, theo Extracted Fact Contract v1. */
+export type FactSectionKey =
+  | 'account_and_site'
+  | 'contacts_and_roles'
+  | 'recent_interactions'
+  | 'commercial_facts'
+  | 'service_issues';
+
+/** Loại đối tượng nghiệp vụ của một fact. */
+export type FactType =
+  | 'account_profile'
+  | 'site'
+  | 'contact'
+  | 'interaction'
+  | 'commercial_document'
+  | 'service_issue';
+
+/** Một lựa chọn trong bộ lọc hàng chờ fact (Account hoặc PDF nguồn). */
+export interface FactFilterOption {
+  value: string;
+  label: string;
+}
+
+export interface FactReviewFilterOptions {
+  accounts: FactFilterOption[];
+  source_pdfs: FactFilterOption[];
+}
+
+/**
+ * Một fact trong hàng chờ duyệt.
+ *
+ * - value: giá trị GPT đề xuất; field không có trong nguồn là null.
+ * - evidence_quote: trích nguyên văn từ đúng trang nguồn, dùng để đối chiếu.
+ * - confidence: độ tin cậy [0, 1], chỉ để gợi ý, không tự duyệt.
+ * - page_number / source_pdf_name / account_name: nguồn trang để người đánh giá kiểm tra.
+ */
+export interface FactReviewQueueItem {
+  id: string;
+  account_id: string;
+  account_name: string | null;
+  source_pdf_upload_id: string;
+  source_pdf_name: string | null;
+  pdf_text_id: string;
+  page_number: number;
+  section_key: FactSectionKey;
+  fact_type: FactType;
+  value: Record<string, unknown>;
+  evidence_quote: string;
+  confidence: number;
+  review_status: FactReviewStatus;
+  created_at: string;
+}
+
+/** Phản hồi của GET /api/v1/facts. */
+export interface FactReviewListResponse {
+  items: FactReviewQueueItem[];
+  total: number;
+  filter_options: FactReviewFilterOptions;
+}
+
+/** Một fact xuất hiện trên cùng trang PDF với fact đang mở chi tiết. */
+export interface FactPageFact {
+  id: string;
+  fact_index: number;
+  section_key: FactSectionKey;
+  fact_type: FactType;
+  value: Record<string, unknown>;
+  evidence_quote: string;
+  confidence: number;
+  review_status: FactReviewStatus;
+  is_target: boolean;
+}
+
+/** Nội dung trang PDF nguồn để đối chiếu với evidence_quote. */
+export interface FactPageContent {
+  pdf_text_id: string;
+  file_name: string;
+  page_number: number;
+  extracted_text: string | null;
+  is_usable: boolean;
+  injection_flag: boolean;
+}
+
+/** Phản hồi của GET /api/v1/facts/{fact_id}. */
+export interface FactReviewDetailResponse {
+  fact: FactReviewQueueItem;
+  page: FactPageContent | null;
+  page_facts: FactPageFact[];
 }

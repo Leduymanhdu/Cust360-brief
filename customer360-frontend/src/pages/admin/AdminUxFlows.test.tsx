@@ -6,7 +6,12 @@ import { ImportPage } from './ImportPage';
 import { AccessManagementPage } from './AccessManagementPage';
 import { AuditLogPage } from './AuditLogPage';
 import { CrosswalkReviewPage } from './CrosswalkReviewPage';
+import { FactReviewPage } from './FactReviewPage';
 import { apiClient, ApiError } from '../../services/apiClient';
+import type {
+  FactReviewDetailResponse,
+  FactReviewListResponse,
+} from '../../types/api';
 
 describe('UX-07 through UX-11 flows', () => {
   beforeEach(() => {
@@ -85,6 +90,13 @@ describe('UX-07 through UX-11 flows', () => {
         expect(screen.getByText(/chưa đồng nghĩa/i)).toBeInTheDocument();
         expect(screen.getByText(/Gate 2 · Prompt Injection/i)).toBeInTheDocument();
       });
+
+      // Bảng ghi nhận phiên hiện tại (không gọi là lịch sử DB) và hiển thị đúng status + số bản ghi
+      expect(screen.getByRole('heading', { name: 'Job trong phiên hiện tại' })).toBeInTheDocument();
+      expect(screen.queryByText(/Lịch sử và trạng thái Import Job/i)).not.toBeInTheDocument();
+      expect(screen.getByText(/chỉ lưu tạm trong phiên hiện tại/i)).toBeInTheDocument();
+      expect(screen.getAllByText('job-001').length).toBeGreaterThanOrEqual(2);
+      expect(screen.getByText('1 job')).toBeInTheDocument();
     });
   });
 
@@ -150,10 +162,122 @@ describe('UX-07 through UX-11 flows', () => {
   });
 
   describe('UX-11 CrosswalkReviewPage', () => {
-    it('documents Crosswalk API dependency and no-auto-merge rule', () => {
-      render(<CrosswalkReviewPage userRole="ADMIN" />);
-      expect(screen.getByText(/chưa triển khai API Crosswalk Review/i)).toBeInTheDocument();
-      expect(screen.getByText(/tuyệt đối không tự động chọn hoặc tự gộp/i)).toBeInTheDocument();
+    it('loads the Crosswalk review list from the API', async () => {
+      vi.spyOn(apiClient, 'getCrosswalkMappings').mockResolvedValue([]);
+
+      render(<CrosswalkReviewPage token="tok" userId="admin-id" userRole="ADMIN" />);
+
+      await waitFor(() => {
+        expect(apiClient.getCrosswalkMappings).toHaveBeenCalledWith('tok');
+      });
+      expect(screen.getByText('Crosswalk mappings')).toBeInTheDocument();
+    });
+  });
+
+  describe('UX-11 FactReviewPage', () => {
+    const queueItem: FactReviewListResponse['items'][number] = {
+      id: 'fact-1',
+      account_id: 'acc-1',
+      account_name: 'ABC Vietnam Ltd',
+      source_pdf_upload_id: 'pdf-1',
+      source_pdf_name: 'ABC_overview.pdf',
+      pdf_text_id: 'pt-1',
+      page_number: 3,
+      section_key: 'account_and_site',
+      fact_type: 'account_profile',
+      value: { legal_name: 'ABC Vietnam Ltd' },
+      evidence_quote: 'ABC Vietnam Ltd',
+      confidence: 0.87,
+      review_status: 'PENDING',
+      created_at: '2026-01-01T00:00:00Z',
+    };
+
+    const listResponse: FactReviewListResponse = {
+      items: [queueItem],
+      total: 1,
+      filter_options: {
+        accounts: [{ value: 'acc-1', label: 'ABC Vietnam Ltd' }],
+        source_pdfs: [{ value: 'pdf-1', label: 'ABC_overview.pdf' }],
+      },
+    };
+
+    it('loads the PENDING queue, defaults the status filter, and shows an empty state', async () => {
+      const queueSpy = vi
+        .spyOn(apiClient, 'getFactReviewQueue')
+        .mockResolvedValue({ items: [], total: 0, filter_options: { accounts: [], source_pdfs: [] } });
+
+      render(<FactReviewPage token="tok" userRole="REVIEWER" />);
+
+      await waitFor(() => {
+        expect(queueSpy).toHaveBeenCalledWith(
+          'tok',
+          expect.objectContaining({ reviewStatus: 'PENDING' }),
+        );
+      });
+      expect(
+        screen.getByText('Không có sự kiện nào khớp bộ lọc hiện tại.'),
+      ).toBeInTheDocument();
+    });
+
+    it('opens the detail drawer and highlights evidence_quote on the page text', async () => {
+      const user = userEvent.setup();
+      vi.spyOn(apiClient, 'getFactReviewQueue').mockResolvedValue(listResponse);
+      const detailResponse: FactReviewDetailResponse = {
+        fact: queueItem,
+        page: {
+          pdf_text_id: 'pt-1',
+          file_name: 'ABC_overview.pdf',
+          page_number: 3,
+          extracted_text: 'Header line\nABC Vietnam Ltd legal name here',
+          is_usable: true,
+          injection_flag: false,
+        },
+        page_facts: [
+          {
+            id: 'fact-1',
+            fact_index: 0,
+            section_key: 'account_and_site',
+            fact_type: 'account_profile',
+            value: { legal_name: 'ABC Vietnam Ltd' },
+            evidence_quote: 'ABC Vietnam Ltd',
+            confidence: 0.87,
+            review_status: 'PENDING',
+            is_target: true,
+          },
+        ],
+      };
+      const detailSpy = vi
+        .spyOn(apiClient, 'getFactReviewDetail')
+        .mockResolvedValue(detailResponse);
+
+      const { container } = render(<FactReviewPage token="tok" userRole="ADMIN" />);
+
+      const detailButton = await screen.findByRole('button', {
+        name: /Xem chi tiết/i,
+      });
+      await user.click(detailButton);
+
+      await waitFor(() => {
+        expect(detailSpy).toHaveBeenCalledWith('tok', 'fact-1');
+      });
+      await waitFor(() => {
+        expect(container.querySelector('mark')?.textContent).toBe('ABC Vietnam Ltd');
+      });
+    });
+
+    it('shows an API error when the queue request fails', async () => {
+      vi.spyOn(apiClient, 'getFactReviewQueue').mockRejectedValue(
+        new ApiError('Sự cố API hàng chờ', 500),
+      );
+
+      render(<FactReviewPage token="tok" userRole="ADMIN" />);
+
+      await waitFor(() => {
+        expect(screen.getByText('Sự cố API hàng chờ')).toBeInTheDocument();
+      });
+      expect(
+        screen.getByText('Không tải được hàng chờ sự kiện'),
+      ).toBeInTheDocument();
     });
   });
 });

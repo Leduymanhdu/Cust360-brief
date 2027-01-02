@@ -9,6 +9,28 @@ import { Table, type TableColumn } from '../../components/ui/Table';
 import type { CrosswalkMapping, CrosswalkReviewStatus, UserRole } from '../../types/api';
 import styles from './AdminPages.module.css';
 
+export interface UnlinkedCrosswalkPdf {
+  id: string;
+  file_name: string;
+  status: string;
+  suggested_source_account_name?: string | null;
+  preview_text?: string | null;
+}
+
+export interface CrosswalkReviewPageProps {
+  userRole: UserRole;
+  /** Danh sách PDF chưa gắn Account (tùy chọn khi BE cung cấp). */
+  unlinkedPdfs?: UnlinkedCrosswalkPdf[];
+  /** Danh sách Crosswalk mapping cần duyệt (tùy chọn khi BE cung cấp). */
+  mappings?: CrosswalkMapping[];
+  /** Mở xem trước tệp PDF chưa gắn Account. */
+  onOpenPdf?: (pdf: UnlinkedCrosswalkPdf) => void;
+  /** Tạo mapping mới từ tệp PDF chưa gắn Account. */
+  onCreateMapping?: (pdf: UnlinkedCrosswalkPdf) => void;
+}
+
+type ReviewTab = 'pdfs' | 'mappings';
+
 const STATUS_META: Record<CrosswalkReviewStatus, { label: string; variant: BadgeVariant }> = {
   PENDING: { label: 'Chờ duyệt (PENDING)', variant: 'warning' },
   APPROVED: { label: 'Đã duyệt (APPROVED)', variant: 'success' },
@@ -22,19 +44,70 @@ const EXPECTED_CROSSWALK_CONTRACT = `Endpoints cần có từ Backend:
 
 /**
  * Trang Data Steward Crosswalk Review (UX-11).
- * Phục vụ duyệt/từ chối mapping từ hệ thống nguồn sang Account đích.
+ * Tách rõ 2 khu vực bằng tab: "PDF chưa gắn Account" và "Crosswalk mappings".
  * Quy tắc: Khi có mơ hồ, UI KHÔNG tự chọn hoặc tự merge — bắt buộc người dùng quyết định.
  */
-export function CrosswalkReviewPage({ userRole }: { userRole: UserRole }) {
+export function CrosswalkReviewPage({
+  userRole,
+  unlinkedPdfs = [],
+  mappings = [],
+  onOpenPdf,
+  onCreateMapping,
+}: CrosswalkReviewPageProps) {
+  const [activeTab, setActiveTab] = useState<ReviewTab>(() =>
+    unlinkedPdfs.length === 0 && mappings.length > 0 ? 'mappings' : 'pdfs',
+  );
   const [selectedMapping, setSelectedMapping] = useState<CrosswalkMapping | null>(null);
   const [decisionAction, setDecisionAction] = useState<'APPROVE' | 'REJECT' | null>(null);
   const [decisionNote, setDecisionNote] = useState('');
   const [decisionError, setDecisionError] = useState('');
 
-  // Chưa có API Crosswalk Review nên danh sách thật luôn rỗng (không dùng dữ liệu khách hàng giả).
-  const mappings: CrosswalkMapping[] = [];
+  const pdfColumns: TableColumn<UnlinkedCrosswalkPdf>[] = [
+    {
+      key: 'file_name',
+      header: 'Tên tệp PDF',
+      render: (row) => (
+        <div>
+          <div className={styles.mono}>{row.file_name}</div>
+          {row.suggested_source_account_name ? (
+            <small className={styles.fieldHelper}>Gợi ý: {row.suggested_source_account_name}</small>
+          ) : null}
+        </div>
+      ),
+    },
+    {
+      key: 'status',
+      header: 'Trạng thái',
+      render: (row) => <Badge variant="warning">{row.status}</Badge>,
+    },
+    {
+      key: 'actions',
+      header: 'Thao tác',
+      align: 'right',
+      render: (row) => (
+        <div className={styles.rowActions}>
+          <Button
+            size="sm"
+            variant="secondary"
+            disabled={!onOpenPdf}
+            onClick={() => onOpenPdf?.(row)}
+          >
+            Mở PDF
+          </Button>
+          <Button
+            size="sm"
+            variant="primary"
+            disabled={!onCreateMapping}
+            onClick={() => onCreateMapping?.(row)}
+          >
+            Tạo mapping
+          </Button>
+        </div>
+      ),
+    },
+  ];
 
-  const columns: TableColumn<CrosswalkMapping>[] = [
+  const mappingColumns: TableColumn<CrosswalkMapping>[] = [
     { key: 'source_system', header: 'Hệ thống nguồn' },
     {
       key: 'source_account_id',
@@ -97,36 +170,119 @@ export function CrosswalkReviewPage({ userRole }: { userRole: UserRole }) {
           <p className={styles.eyebrow}>DATA STEWARD · UX-11</p>
           <h1 className={styles.title}>Duyệt Crosswalk Mapping</h1>
           <p className={styles.subtitle}>
-            Rà soát các bản ghi ánh xạ đang chờ (<code>PENDING</code>) giữa mã khách hàng ở hệ thống nguồn và Account chuẩn trong Customer 360.
+            Quản lý hai bước riêng biệt: rà soát tệp PDF chưa gắn Account và duyệt các ánh xạ đang chờ (<code>PENDING</code>).
           </p>
         </div>
       </header>
 
-      <Alert variant="warning" title="Dependency Backend & Quyền Data Steward">
-        <p style={{ margin: '0 0 8px' }}>
-          Bảng <code>crosswalk</code> đã có trong schema PostgreSQL, nhưng quy trình hiện tại vẫn thao tác qua Excel và Backend <strong>chưa triển khai API Crosswalk Review</strong>.
-          Ngoài ra, vai trò hiện tại của bạn là <code>{userRole}</code>; nhóm cần chốt liệu <code>DATA_STEWARD</code> là role riêng hay permission mở rộng từ role hiện có.
+      <Alert variant="warning" title="Lưu ý API & Nguyên tắc duyệt thủ công">
+        <p className={styles.alertText}>
+          Backend <strong>chưa triển khai API Crosswalk Review</strong> (vai trò hiện tại: <code>{userRole}</code>).
+          Khi có mơ hồ, <strong>giao diện tuyệt đối không tự động chọn hoặc tự gộp (auto-merge) Account</strong> — Data Steward tự kiểm tra và quyết định.
         </p>
-        <pre className={styles.codeBlock}>{EXPECTED_CROSSWALK_CONTRACT}</pre>
+        <details className={styles.contractDetails}>
+          <summary>Xem contract API dự kiến</summary>
+          <pre className={styles.codeBlock}>{EXPECTED_CROSSWALK_CONTRACT}</pre>
+        </details>
       </Alert>
 
-      <Alert variant="info" title="Nguyên tắc xử lý trường hợp mơ hồ">
-        Nếu một mã nguồn khớp nhiều hơn một Account đích hoặc thiếu thông tin định danh, hệ thống sẽ gắn cờ mơ hồ để Data Steward tự kiểm tra và quyết định.{' '}
-        <strong>Giao diện tuyệt đối không tự động chọn hoặc tự gộp (auto-merge) Account.</strong>
-      </Alert>
+      <div className={styles.tabList} role="tablist" aria-label="Khu vực duyệt Crosswalk">
+        <button
+          id="tab-unlinked-pdfs"
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'pdfs'}
+          aria-controls="panel-unlinked-pdfs"
+          className={`${styles.tabButton} ${activeTab === 'pdfs' ? styles.tabButtonActive : ''}`}
+          onClick={() => setActiveTab('pdfs')}
+        >
+          <span>PDF chưa gắn Account</span>
+          <Badge variant={unlinkedPdfs.length > 0 ? 'warning' : 'neutral'}>
+            {unlinkedPdfs.length}
+          </Badge>
+        </button>
 
-      <Card>
-        <div className={styles.header} style={{ marginBottom: 'var(--space-4)' }}>
-          <h2 className={styles.sectionTitle} style={{ margin: 0 }}>Danh sách Mapping đang chờ duyệt</h2>
-          <Badge variant="warning">PENDING: {mappings.length}</Badge>
-        </div>
-        <Table
-          columns={columns}
-          data={mappings}
-          rowKey={(row) => row.id}
-          emptyMessage="Chưa có bản ghi Crosswalk nào hiển thị (đang chờ Backend triển khai Crosswalk Review API)."
-        />
-      </Card>
+        <button
+          id="tab-crosswalk-mappings"
+          type="button"
+          role="tab"
+          aria-selected={activeTab === 'mappings'}
+          aria-controls="panel-crosswalk-mappings"
+          className={`${styles.tabButton} ${activeTab === 'mappings' ? styles.tabButtonActive : ''}`}
+          onClick={() => setActiveTab('mappings')}
+        >
+          <span>Crosswalk mappings</span>
+          <Badge variant={mappings.length > 0 ? 'warning' : 'neutral'}>
+            {mappings.length}
+          </Badge>
+        </button>
+      </div>
+
+      {activeTab === 'pdfs' ? (
+        <section
+          id="panel-unlinked-pdfs"
+          role="tabpanel"
+          aria-labelledby="tab-unlinked-pdfs"
+        >
+          <Card>
+            <div className={styles.cardHeader}>
+              <h2 className={`${styles.sectionTitle} ${styles.cardHeaderTitle}`}>
+                PDF chưa gắn Account
+              </h2>
+              <Badge variant={unlinkedPdfs.length > 0 ? 'warning' : 'neutral'}>
+                {unlinkedPdfs.length} tệp
+              </Badge>
+            </div>
+            {unlinkedPdfs.length === 0 ? (
+              <div className={styles.compactEmpty}>
+                <p>Không có tệp PDF nào đang chờ gắn Account.</p>
+                <Button size="sm" variant="secondary" onClick={() => setActiveTab('mappings')}>
+                  Xem Crosswalk mappings ({mappings.length})
+                </Button>
+              </div>
+            ) : (
+              <Table
+                columns={pdfColumns}
+                data={unlinkedPdfs}
+                rowKey={(row) => row.id}
+                emptyMessage="Không có tệp PDF nào đang chờ gắn Account."
+              />
+            )}
+          </Card>
+        </section>
+      ) : (
+        <section
+          id="panel-crosswalk-mappings"
+          role="tabpanel"
+          aria-labelledby="tab-crosswalk-mappings"
+        >
+          <Card>
+            <div className={styles.cardHeader}>
+              <h2 className={`${styles.sectionTitle} ${styles.cardHeaderTitle}`}>
+                Danh sách Crosswalk mappings
+              </h2>
+              <Badge variant={mappings.length > 0 ? 'warning' : 'neutral'}>
+                PENDING: {mappings.length}
+              </Badge>
+            </div>
+            {mappings.length === 0 ? (
+              <div className={styles.compactEmpty}>
+                <p>Chưa có bản ghi Crosswalk mapping nào cần duyệt.</p>
+                <Button size="sm" variant="secondary" onClick={() => setActiveTab('pdfs')}>
+                  Xem PDF chưa gắn Account ({unlinkedPdfs.length})
+                </Button>
+              </div>
+            ) : (
+              <Table
+                columns={mappingColumns}
+                data={mappings}
+                rowKey={(row) => row.id}
+                emptyMessage="Chưa có bản ghi Crosswalk nào hiển thị."
+              />
+            )}
+          </Card>
+        </section>
+      )}
 
       <Drawer
         open={selectedMapping != null}
@@ -202,7 +358,7 @@ export function CrosswalkReviewPage({ userRole }: { userRole: UserRole }) {
         }
       >
         <div className={styles.form}>
-          <p style={{ margin: 0 }}>
+          <p className={styles.alertText}>
             {decisionAction === 'APPROVE'
               ? 'Xác nhận gán chính thức nguồn dữ liệu này vào Account đích dự kiến.'
               : 'Từ chối ánh xạ hiện tại và yêu cầu đối soát lại từ nguồn.'}

@@ -113,9 +113,13 @@ export function AuditLogPage({ userRole }: { userRole: UserRole }) {
       </header>
 
       <Alert variant="warning" title="Dependency Backend: Chưa có Audit Log API">
-        Bảng <code>audit_logs</code> đã tồn tại trong PostgreSQL, nhưng router backend hiện tại chưa có endpoint đọc danh sách.
-        Cần Backend bổ sung <code>GET /api/v1/admin/audit-logs</code> (hỗ trợ query <code>action</code>, <code>resource_type</code>, <code>user_id</code>, <code>from</code>, <code>to</code>, <code>page</code>, <code>page_size</code>) theo schema:
-        <pre className={styles.codeBlock}>{EXPECTED_AUDIT_SCHEMA}</pre>
+        <p className={styles.alertText}>
+          Bảng <code>audit_logs</code> đã có trong DB nhưng backend chưa có <code>GET /api/v1/admin/audit-logs</code>.
+        </p>
+        <details className={styles.contractDetails}>
+          <summary>Xem response schema dự kiến</summary>
+          <pre className={styles.codeBlock}>{EXPECTED_AUDIT_SCHEMA}</pre>
+        </details>
       </Alert>
 
       <Card>
@@ -207,7 +211,7 @@ export function AuditLogPage({ userRole }: { userRole: UserRole }) {
                 : 'Chưa có dữ liệu vì Backend chưa triển khai GET /api/v1/admin/audit-logs.'
             }
           />
-          <div className={styles.actions} style={{ marginTop: 'var(--space-4)', justifyContent: 'space-between' }}>
+          <div className={styles.cardFooter}>
             <span className={styles.fieldHelper}>
               Metadata nhạy cảm (IP, payload, lý do chi tiết) không hiển thị mặc định trên bảng.
             </span>

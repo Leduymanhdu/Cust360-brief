@@ -113,9 +113,9 @@ export function AccountSearchPage({
           ) : null}
           {error ? (
             <Alert variant="error" title="Không thể tìm kiếm">
-              <p style={{ margin: 0 }}>{error}</p>
+              <p className={styles.alertText}>{error}</p>
               {onRetry ? (
-                <div style={{ marginTop: "8px" }}>
+                <div className={styles.alertAction}>
                   <Button size="sm" variant="secondary" onClick={onRetry}>
                     Thử lại
                   </Button>
@@ -201,7 +201,7 @@ export function AccountSearchPage({
                     </div>
                   ) : null}
 
-                  <div className={styles.cardAction} style={{ display: "grid", gap: "8px" }}>
+                  <div className={styles.cardAction}>
                     <Button
                       variant="secondary"
                       fullWidth

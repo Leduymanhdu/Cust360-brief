@@ -1,8 +1,8 @@
 .page {
-  width: min(1200px, calc(100% - 40px));
+  width: min(1240px, calc(100% - 40px));
   flex: 1;
   margin: 0 auto;
-  padding: var(--space-8) 0 var(--space-12);
+  padding: var(--space-6) 0 var(--space-12);
 }
 
 .header {
@@ -10,24 +10,35 @@
 }
 
 .eyebrow {
-  margin: 0 0 var(--space-1);
-  color: var(--color-text-muted);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 var(--space-2);
+  padding: 3px 10px;
+  border: 1px solid var(--color-primary-border);
+  border-radius: var(--radius-pill);
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
   font-size: var(--font-size-xs);
   font-weight: var(--font-weight-bold);
-  letter-spacing: 0.1em;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 
 .title {
-  margin: 0 0 var(--space-2);
+  margin: 0 0 var(--space-1);
   color: var(--color-text-strong);
-  font-size: clamp(1.5rem, 2.5vw, var(--font-size-3xl));
+  font-size: clamp(1.5rem, 2.6vw, var(--font-size-3xl));
   font-weight: var(--font-weight-extrabold);
   letter-spacing: -0.03em;
+  line-height: var(--line-height-tight);
 }
 
 .subtitle {
   margin: 0;
+  max-width: 68ch;
   color: var(--color-text-muted);
+  font-size: var(--font-size-base);
   line-height: var(--line-height-base);
 }
 
@@ -40,12 +51,18 @@
 
 .kpiCard {
   display: grid;
-  gap: var(--space-1);
-  padding: var(--space-4);
+  gap: 4px;
+  padding: var(--space-4) var(--space-5);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
   background: var(--color-surface);
   box-shadow: var(--shadow-xs);
+  transition: border-color var(--transition-fast), box-shadow var(--transition-fast);
+}
+
+.kpiCard:hover {
+  border-color: var(--color-border-strong);
+  box-shadow: var(--shadow-sm);
 }
 
 .kpiLabel {
@@ -60,17 +77,26 @@
   color: var(--color-text-strong);
   font-size: var(--font-size-2xl);
   font-weight: var(--font-weight-extrabold);
-  line-height: 1.1;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
 }
 
 .searchBar {
   display: flex;
+  align-items: flex-end;
   gap: var(--space-3);
+  padding: var(--space-4) var(--space-5);
   margin-bottom: var(--space-5);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-xs);
 }
 
 .searchField {
   flex: 1;
+  min-width: 0;
 }
 
 .alerts {
@@ -97,11 +123,12 @@
   color: var(--color-text-muted);
   font-size: var(--font-size-sm);
   font-weight: var(--font-weight-semibold);
+  font-variant-numeric: tabular-nums;
 }
 
 .grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
   gap: var(--space-4);
 }
 
@@ -109,7 +136,7 @@
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
-  min-height: 250px;
+  min-height: 248px;
 }
 
 .cardTop {
@@ -120,8 +147,10 @@
 
 .cardTitle {
   margin: 0;
-  color: #1c3556;
+  color: var(--color-text-strong);
   font-size: var(--font-size-lg);
+  font-weight: var(--font-weight-bold);
+  letter-spacing: -0.015em;
   line-height: var(--line-height-tight);
 }
 
@@ -129,7 +158,11 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-3);
+  padding: var(--space-3);
   margin: 0;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-alt);
 }
 
 .fact {
@@ -141,16 +174,19 @@
 }
 
 .fact dt {
-  margin: 0 0 var(--space-1);
-  color: var(--color-text-muted);
+  margin: 0 0 3px;
+  color: var(--color-text-subtle);
   font-size: var(--font-size-xs);
+  font-weight: var(--font-weight-semibold);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
 }
 
 .fact dd {
   margin: 0;
   overflow-wrap: anywhere;
-  color: #263d5b;
-  font-size: var(--font-size-base);
+  color: var(--color-text-strong);
+  font-size: var(--font-size-sm);
   font-weight: var(--font-weight-semibold);
 }
 
@@ -161,13 +197,19 @@
 
 .websiteLink {
   color: var(--color-primary);
+  font-weight: var(--font-weight-semibold);
   overflow-wrap: anywhere;
+}
+
+.websiteLink:hover {
+  color: var(--color-primary-hover);
+  text-decoration: underline;
 }
 
 .sites {
   display: grid;
   gap: var(--space-1);
-  color: #425974;
+  color: var(--color-text-muted);
   font-size: var(--font-size-sm);
 }
 
@@ -179,11 +221,22 @@
 }
 
 .cardAction {
+  display: grid;
+  gap: var(--space-2);
   margin-top: auto;
+  padding-top: var(--space-2);
+}
+
+.alertText {
+  margin: 0;
+}
+
+.alertAction {
+  margin-top: var(--space-2);
 }
 
 .empty {
-  padding: var(--space-8) var(--space-5);
+  padding: var(--space-10) var(--space-5);
   border: 1px dashed var(--color-border-strong);
   border-radius: var(--radius-lg);
   color: var(--color-text-muted);
@@ -193,15 +246,37 @@
 
 @media (max-width: 720px) {
   .page {
-    width: min(100% - 28px, 1200px);
-    padding-top: var(--space-6);
+    width: calc(100% - 24px);
+    padding: var(--space-4) 0 var(--space-10);
   }
 
   .searchBar {
     flex-direction: column;
+    align-items: stretch;
+    padding: var(--space-4);
   }
 
   .searchBar button {
     width: 100%;
+  }
+
+  .kpiStrip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .kpiCard {
+    padding: var(--space-3) var(--space-4);
+  }
+
+  .kpiValue {
+    font-size: var(--font-size-xl);
+  }
+
+  .grid {
+    grid-template-columns: 1fr;
+  }
+
+  .facts {
+    grid-template-columns: 1fr;
   }
 }
